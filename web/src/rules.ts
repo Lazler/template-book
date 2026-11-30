@@ -22,10 +22,13 @@ export function ruleKind(r: Rule): string {
   return s === k ? r.source : s;
 }
 
-/** Text segments, notes and precondition in the UI language. */
-export const ruleText = (r: Rule): Segment[] => r.text[lang()] ?? r.text.de;
-export const ruleNotes = (r: Rule): string[] => r.notes[lang()] ?? r.notes.de;
-export const rulePre = (r: Rule): string | null => r.precondition?.text ? (r.precondition.text[lang()] ?? r.precondition.text.de) : null;
+/** Text segments, notes and precondition in the UI language.
+ *  Older data (e.g. a cached file from before the bilingual build) has plain arrays/strings: use them as they are. */
+const pick = <T,>(v: Record<string, T> | T | null | undefined): T | undefined =>
+  v === null || v === undefined ? undefined : Array.isArray(v) || typeof v === "string" ? (v as T) : ((v as Record<string, T>)[lang()] ?? (v as Record<string, T>).de);
+export const ruleText = (r: Rule): Segment[] => pick<Segment[]>(r.text) ?? [];
+export const ruleNotes = (r: Rule): string[] => pick<string[]>(r.notes) ?? [];
+export const rulePre = (r: Rule): string | null => pick<string>(r.precondition?.text) ?? null;
 
 /** Templates a rule refers to. */
 export function ruleTables(rule: Rule): Set<string> {
