@@ -1,9 +1,10 @@
 /* template-book design system
- * Paper canvas, solid borders, dense tables, keyboard first.
+ * Warm paper canvas, solid borders, dense tables, keyboard first.
  * Color roles (never mixed):
- *   --primary / --link / --focus   actions, links, selection (petrol)
- *   --row / --col / --sheet        ONLY where a coordinate comes from (blue / rose / violet), same in table and panel
- *   --hl                           cells of a highlighted rule (yellow)
+ *   --primary / --focus   actions, logo, selection, focus (terracotta)
+ *   --link                links and template codes (petrol)
+ *   --row / --col / --sheet   ONLY where a coordinate comes from (blue / green / violet), same in table and panel
+ *   --hl                  cells of a highlighted rule (yellow)
  *   everything else is neutral: metric, dimension and key are distinguished by structure, not color
  */
 @import "@fontsource/ibm-plex-sans/400.css";
@@ -14,40 +15,40 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 
 :root {
-  --bg: #f4f4f1;
-  --surface: #ffffff;
-  --surface-2: #eceeea;
-  --surface-3: #dfe2dc;
-  --line: #d6d9d3;
-  --grid: #868c86;
-  --border: #c4c8c1;
-  --border-strong: #9aa09a;
-  --text: #14181a;
-  --muted: #545b5c;
-  --primary: #0b5f66;
-  --primary-hover: #0e727a;
+  --bg: #f6f2ea;
+  --surface: #fffdf8;
+  --surface-2: #f0ebe1;
+  --surface-3: #e6dfd2;
+  --line: #e2dbcd;
+  --grid: #8c8578;
+  --border: #d3cbbb;
+  --border-strong: #a89f8e;
+  --text: #1f1b16;
+  --muted: #5d564b;
+  --primary: #c2410c;
+  --primary-hover: #d24d16;
   --on-primary: #ffffff;
-  --primary-border: #084a50;
+  --primary-border: #9a3412;
   --link: #0b6870;
-  --focus: #0e7c86;
-  --focus-soft: #dff1f2;
+  --focus: #c2410c;
+  --focus-soft: #fde7dc;
   --row: #2347c9;
-  --row-soft: #e4e9fc;
-  --col: #a12a63;
-  --col-soft: #f9e3ee;
-  --sheet: #6b3fb0;
-  --sheet-soft: #ede6f8;
-  --metric: #545b5c;
-  --metric-soft: #eceeea;
-  --hl: #ffe28a;
-  --void: repeating-linear-gradient(135deg, #e6e8e3 0 6px, #f4f5f2 6px 12px);
-  --na: #eff0ec;
+  --row-soft: #e6eafb;
+  --col: #1f7a55;
+  --col-soft: #dff2e8;
+  --sheet: #7b3fb0;
+  --sheet-soft: #efe6f8;
+  --metric: #5d564b;
+  --metric-soft: #f0ebe1;
+  --hl: #ffe08a;
+  --void: repeating-linear-gradient(135deg, #ebe5d9 0 6px, #f7f3ec 6px 12px);
+  --na: #f1ece3;
   --error: #b42318;
   --error-soft: #fde6e3;
   --warn: #7a4b00;
   --warn-soft: #fff0c7;
   --shadow: 0 1px 0 var(--border-strong);
-  --overlay: rgb(20 24 26 / 35%);
+  --overlay: rgb(31 27 22 / 35%);
   --radius: 6px;
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -57,22 +58,22 @@
 /* dark: follows the system unless the user chose a theme; or explicitly chosen */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #15191c; --surface: #1c2124; --surface-2: #252b2f; --surface-3: #2f363a; --line: #343b40; --grid: #6b757a;
-    --border: #434b50; --border-strong: #586166; --text: #e9edee; --muted: #a3adb1; --primary: #2bb3bd; --primary-hover: #45c4cd;
-    --on-primary: #0b1a1c; --primary-border: #1d8a92; --link: #5cc8d0; --focus: #4fc3cc; --focus-soft: #173a3e; --row: #9fb3ff; --row-soft: #243058;
-    --col: #f29ac2; --col-soft: #45223a; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #a3adb1; --metric-soft: #252b2f;
-    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #262c30 0 6px, #1c2124 6px 12px); --na: #20262a;
-    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0d1012;
+    --bg: #1c1916; --surface: #24201c; --surface-2: #2d2823; --surface-3: #38322b; --line: #3b352e; --grid: #7a7266;
+    --border: #4b443b; --border-strong: #625a4e; --text: #f1ece4; --muted: #b3aa99; --primary: #e8703a; --primary-hover: #f08250;
+    --on-primary: #1c1916; --primary-border: #b9521f; --link: #5cc8d0; --focus: #f08a55; --focus-soft: #4a2a1a; --row: #9fb3ff; --row-soft: #243058;
+    --col: #6fd3a5; --col-soft: #1d3a2c; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #b3aa99; --metric-soft: #2d2823;
+    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #2d2823 0 6px, #24201c 6px 12px); --na: #221f1b;
+    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0f0d0b;
     --overlay: rgb(0 0 0 / 55%); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #15191c; --surface: #1c2124; --surface-2: #252b2f; --surface-3: #2f363a; --line: #343b40; --grid: #6b757a;
-    --border: #434b50; --border-strong: #586166; --text: #e9edee; --muted: #a3adb1; --primary: #2bb3bd; --primary-hover: #45c4cd;
-    --on-primary: #0b1a1c; --primary-border: #1d8a92; --link: #5cc8d0; --focus: #4fc3cc; --focus-soft: #173a3e; --row: #9fb3ff; --row-soft: #243058;
-    --col: #f29ac2; --col-soft: #45223a; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #a3adb1; --metric-soft: #252b2f;
-    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #262c30 0 6px, #1c2124 6px 12px); --na: #20262a;
-    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0d1012;
+  --bg: #1c1916; --surface: #24201c; --surface-2: #2d2823; --surface-3: #38322b; --line: #3b352e; --grid: #7a7266;
+    --border: #4b443b; --border-strong: #625a4e; --text: #f1ece4; --muted: #b3aa99; --primary: #e8703a; --primary-hover: #f08250;
+    --on-primary: #1c1916; --primary-border: #b9521f; --link: #5cc8d0; --focus: #f08a55; --focus-soft: #4a2a1a; --row: #9fb3ff; --row-soft: #243058;
+    --col: #6fd3a5; --col-soft: #1d3a2c; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #b3aa99; --metric-soft: #2d2823;
+    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #2d2823 0 6px, #24201c 6px 12px); --na: #221f1b;
+    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0f0d0b;
     --overlay: rgb(0 0 0 / 55%); color-scheme: dark;
 }
 
