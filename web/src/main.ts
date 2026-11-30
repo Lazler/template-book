@@ -5,6 +5,9 @@ import { fmtDate, lang, LANG_NAME, LANGS, preferredLang, setLang, t, type Lang }
 import { openHelp, openPalette, type Command } from "./palette";
 import { dimPage, dimsPage, metricPage, metricsPage } from "./pages/dictionary";
 import { homePage } from "./pages/home";
+import { changesPage } from "./pages/changes";
+import { datapointPage } from "./pages/datapoint";
+import { explorerPage } from "./pages/explorer";
 import { modelPage } from "./pages/model";
 import { TemplateView } from "./pages/template";
 import { applyTheme, cycleTheme, getTheme, setTheme, themeName, toast, type Theme } from "./prefs";
@@ -75,7 +78,7 @@ function settingsMenu(): HTMLElement {
 
 function topBar(ix: ReleaseIndex): HTMLElement {
   const nav = (page: Route["page"], label: string, key: string) => {
-    const on = route.page === page || (page === "home" && route.page === "template") || (page === "dims" && route.page === "dim") || (page === "metrics" && route.page === "metric");
+    const on = route.page === page || (page === "home" && (route.page === "template" || route.page === "dp")) || (page === "dims" && route.page === "dim") || (page === "metrics" && route.page === "metric");
     return h("a", { href: href({ release: ix.release, page }), class: on ? "active" : "", "aria-current": on ? "page" : null, title: `${label} (${key})` }, label);
   };
   const info = releases.find((r) => r.code === ix.release);
@@ -85,7 +88,7 @@ function topBar(ix: ReleaseIndex): HTMLElement {
       onchange: (e: Event) => go({ ...route, release: (e.target as HTMLSelectElement).value }) },
       releases.map((r) => h("option", { value: r.code, selected: r.code === ix.release }, releaseLabel(r)))),
     info && info.status !== "released" ? h("span", { class: "badge warning", title: t("status.validation.tip") }, statusName(info.status)) : null,
-    h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4")),
+    h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4"), nav("rules", t("nav.rules"), "5"), nav("changes", t("nav.changes"), "6")),
     h("span", { class: "spacer" }),
     h("button", { type: "button", class: "btn search-btn", onclick: () => palette(), "aria-label": t("search.open") },
       h("span", {}, "⌕ ", h("span", { class: "label" }, t("search"))), h("kbd", {}, `${t("k.ctrl")} K`)),
@@ -100,6 +103,8 @@ function commands(): Command[] {
     { label: t("cmd.model"), keys: "2", run: () => go({ release: rel, page: "model" }) },
     { label: t("cmd.dims"), keys: "3", run: () => go({ release: rel, page: "dims" }) },
     { label: t("cmd.metrics"), keys: "4", run: () => go({ release: rel, page: "metrics" }) },
+    { label: t("cmd.rules"), keys: "5", run: () => go({ release: rel, page: "rules" }) },
+    { label: t("cmd.changes"), keys: "6", run: () => go({ release: rel, page: "changes" }) },
     ...(["system", "light", "dark"] as Theme[]).map((th) => ({ label: t("cmd.theme", { t: themeName(th) }), run: () => setTheme(th) })),
     ...LANGS.map((l) => ({ label: t("cmd.lang", { l: LANG_NAME[l] }), keys: "⇧L", run: () => switchLang(l) })),
     { label: t("cmd.help"), keys: "?", run: openHelp },
@@ -153,10 +158,13 @@ async function onRoute(): Promise<void> {
       case "dims": main = await dimsPage(ix); document.title = `${t("nav.dims")} · template-book`; break;
       case "dim": main = await dimPage(ix, route.id ?? "").catch(() => missing(t("missing.dim", { t: route.id ?? "", r: ix.release }), ix)); break;
       case "metrics": main = await metricsPage(ix); document.title = `${t("nav.metrics")} · template-book`; break;
+      case "rules": main = await explorerPage(ix, route, (r) => go(r)); break;
+      case "changes": main = await changesPage(ix, route, releases.find((r) => r.code === ix.release), (r) => go(r)); break;
+      case "dp": main = await datapointPage(ix, route.id ?? ""); break;
       case "metric": main = await metricPage(ix, route.id ?? "").catch(() => missing(t("missing.metric", { t: route.id ?? "", r: ix.release }), ix)); break;
       case "template":
         if (!ix.templates.some((x) => x.code === route.id)) { main = missing(t("missing.template", { t: tcode(route.id ?? ""), r: ix.release }), ix); break; }
-        view = await TemplateView.create(route, ix, go);
+        view = await TemplateView.create(route, ix, go, releases.find((r) => r.code === ix.release)?.compare ?? []);
         main = view.el;
         break;
       default: main = homePage(ix, route); document.title = "template-book";
@@ -191,6 +199,8 @@ document.addEventListener("keydown", (e) => {
       case "2": go({ release: rel, page: "model" }); return true;
       case "3": go({ release: rel, page: "dims" }); return true;
       case "4": go({ release: rel, page: "metrics" }); return true;
+      case "5": go({ release: rel, page: "rules" }); return true;
+      case "6": go({ release: rel, page: "changes" }); return true;
       case "D": toast(t("theme.toast", { t: themeName(cycleTheme()) })); return true;
       case "L": { const next = lang() === "de" ? "en" : "de"; switchLang(next); toast(t("lang.toast")); return true; }
       case ",": if (relIdx > 0) go({ ...route, release: releases[relIdx - 1].code }); return true;
@@ -201,6 +211,7 @@ document.addEventListener("keydown", (e) => {
       case "Escape": return view.clear();
       case "g": view.focusGrid(); return true;
       case "p": view.togglePanel(); return true;
+      case "v": view.toggleCompare(); return true;
       case "d": view.setTab(view.selected || route.hdr ? "dp" : "info"); return true;
       case "r": view.setTab("rules"); return true;
       case "j": return view.ruleKey("next");

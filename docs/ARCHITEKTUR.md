@@ -54,6 +54,11 @@ web/public/data/
   4.2/dictionary/dim/<code>.json       eine Dimension: Domäne, alle Member mit Nutzung, Zellen je Bogen
   4.2/dictionary/metric/<code>.json    eine Metrik: Zellen je Bogen
   4.2/dictionary/descriptions.json     EBA-Beschreibungen von Membern, Dimensionen, Metriken, Domänen
+  4.2/dictionary/hier/<domäne>.json    Hierarchien und Teilmengen einer Domäne
+  4.2/rules.json                       alle Regeln: Code, Art, Schwere, Module, Bögen, Kurztext (de/en)
+  4.2/dp/NN.json                       Datenpunkte (ID % 100): Metrik, Dimensionen, Zellen, Regeln
+  4.2/changes/4.1.json                 Vergleich mit 4.1: Zusammenfassung je Bogen (build_diff.py)
+  4.2/changes/4.1/<CODE>.json          Details je Bogen: Zellen, Beschriftungen, Regeln
 ```
 
 Herkunft einer Koordinate: Jede Überschrift (`HeaderVersion`) trägt optional eine Metrik (`PropertyID`) und einen
@@ -96,16 +101,27 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   Zellkoordinaten wie „F 01.01 r0020 c0010“; Index `search.json` je Release, lazy geladen.
 * **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–4, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
   `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter).
-* **Design**: eigene Tokens in `style.css` (Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
-  System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Petrol = Aktion, Link, Auswahl; Blau/Rosé/Violett
-  = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel); Gelb = Zellen einer markierten Regel.
-  Metrik, Dimension und Schlüssel werden durch Struktur (Abschnitte) unterschieden, nicht durch Farbe. Kontraste AA.
+* **Design**: eigene Tokens in `style.css` (warmer Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
+  System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Terrakotta = Aktion, Logo, Auswahl, Fokus; Petrol =
+  Links und Bogencodes; Blau/Grün/Violett = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel);
+  Gelb = Zellen einer markierten Regel. Metrik, Dimension und Schlüssel werden durch Struktur (Abschnitte) unterschieden,
+  nicht durch Farbe. Kontraste AA.
 * **Sprachen**: Deutsch und Englisch (`web/src/i18n.ts`), Sprache vorn in der URL (`#/en/4.2/…`), sonst gespeicherte
   Wahl oder Browsersprache; umschaltbar im Menü und mit `⇧L`. Die Regel-Klartexte erzeugt der Build in beiden Sprachen
   (`rule_text.WORDS`, Felder `text`/`notes` je Sprache). EBA-Inhalte (Labels, Definitionen) gibt es nur englisch.
 * **Releases**: Umschalter mit Stichtag und Status; der Wechsel behält die aktuelle Seite.
-* **Datenmodell** und **Dimensionen/Metriken** wie bisher.
-* Später: Release-Vergleich, Instructions-Panel.
+* **Datenmodell** und **Dimensionen/Metriken** wie bisher; Dimensionsseiten zeigen zusätzlich die **Hierarchien und
+  Teilmengen** der Domäne als Baum (Subkategorien mit Eltern-Verweis, „+“/„−“ und „= Summe“).
+* **Änderungen** (`#/de/4.2/changes?vs=4.1`): was sich gegenüber dem Vorrelease geändert hat – Bögen neu/entfallen/geändert,
+  Zellen neu/entfallen/umgedeutet (anderer Datenpunkt), Beschriftungen, Regeln (Formel, Schwere, Aktivierung). Im Bogen
+  blendet `v` bzw. der Umschalter „Änderungen anzeigen“ die Markierungen ein (+, Δ, ⊘ in der Zellecke – bewusst keine Farbe)
+  und ergänzt einen Reiter „Änderungen“. Grundlage: `pipeline/build_diff.py`, Vergleich über Bogen + Zeilen-/Spaltencode und
+  die stabile Datenpunkt-ID; umbenannte Codes desselben Datenpunkts zählen nicht als Änderung.
+* **Regel-Explorer** (`#/de/4.2/rules?template=F_01.01`): alle Regeln mit Suche und Filtern (Bogen, Art, Schwere, inaktiv);
+  für einen Bogen die über Regeln verbundenen Bögen, Klick filtert auf die Regeln zwischen beiden. Daten: `rules.json`.
+* **Datenpunkt** (`#/de/4.2/dp/32358`): Metrik, Dimensionen, alle Zellen, prüfende Regeln und der Verlauf über alle
+  Releases (Codes je Release, Änderungen markiert). Daten: `dp/NN.json` (nach ID modulo 100 aufgeteilt).
+* Später: siehe GitHub-Issues (Prüfung von Meldungen im Browser, Instructions, Excel-Export, weitere Rahmenwerke …).
 
 ### GitHub Actions (`.github/workflows/pages.yml`)
 

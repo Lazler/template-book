@@ -1,9 +1,10 @@
 /* template-book design system
- * Paper canvas, solid borders, dense tables, keyboard first.
+ * Warm paper canvas, solid borders, dense tables, keyboard first.
  * Color roles (never mixed):
- *   --primary / --link / --focus   actions, links, selection (petrol)
- *   --row / --col / --sheet        ONLY where a coordinate comes from (blue / rose / violet), same in table and panel
- *   --hl                           cells of a highlighted rule (yellow)
+ *   --primary / --focus   actions, logo, selection, focus (terracotta)
+ *   --link                links and template codes (petrol)
+ *   --row / --col / --sheet   ONLY where a coordinate comes from (blue / green / violet), same in table and panel
+ *   --hl                  cells of a highlighted rule (yellow)
  *   everything else is neutral: metric, dimension and key are distinguished by structure, not color
  */
 @import "@fontsource/ibm-plex-sans/400.css";
@@ -14,40 +15,40 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 
 :root {
-  --bg: #f4f4f1;
-  --surface: #ffffff;
-  --surface-2: #eceeea;
-  --surface-3: #dfe2dc;
-  --line: #d6d9d3;
-  --grid: #868c86;
-  --border: #c4c8c1;
-  --border-strong: #9aa09a;
-  --text: #14181a;
-  --muted: #545b5c;
-  --primary: #0b5f66;
-  --primary-hover: #0e727a;
+  --bg: #f6f2ea;
+  --surface: #fffdf8;
+  --surface-2: #f0ebe1;
+  --surface-3: #e6dfd2;
+  --line: #e2dbcd;
+  --grid: #8c8578;
+  --border: #d3cbbb;
+  --border-strong: #a89f8e;
+  --text: #1f1b16;
+  --muted: #5d564b;
+  --primary: #c2410c;
+  --primary-hover: #d24d16;
   --on-primary: #ffffff;
-  --primary-border: #084a50;
+  --primary-border: #9a3412;
   --link: #0b6870;
-  --focus: #0e7c86;
-  --focus-soft: #dff1f2;
+  --focus: #c2410c;
+  --focus-soft: #fde7dc;
   --row: #2347c9;
-  --row-soft: #e4e9fc;
-  --col: #a12a63;
-  --col-soft: #f9e3ee;
-  --sheet: #6b3fb0;
-  --sheet-soft: #ede6f8;
-  --metric: #545b5c;
-  --metric-soft: #eceeea;
-  --hl: #ffe28a;
-  --void: repeating-linear-gradient(135deg, #e6e8e3 0 6px, #f4f5f2 6px 12px);
-  --na: #eff0ec;
+  --row-soft: #e6eafb;
+  --col: #1f7a55;
+  --col-soft: #dff2e8;
+  --sheet: #7b3fb0;
+  --sheet-soft: #efe6f8;
+  --metric: #5d564b;
+  --metric-soft: #f0ebe1;
+  --hl: #ffe08a;
+  --void: repeating-linear-gradient(135deg, #ebe5d9 0 6px, #f7f3ec 6px 12px);
+  --na: #f1ece3;
   --error: #b42318;
   --error-soft: #fde6e3;
   --warn: #7a4b00;
   --warn-soft: #fff0c7;
   --shadow: 0 1px 0 var(--border-strong);
-  --overlay: rgb(20 24 26 / 35%);
+  --overlay: rgb(31 27 22 / 35%);
   --radius: 6px;
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -57,22 +58,22 @@
 /* dark: follows the system unless the user chose a theme; or explicitly chosen */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #15191c; --surface: #1c2124; --surface-2: #252b2f; --surface-3: #2f363a; --line: #343b40; --grid: #6b757a;
-    --border: #434b50; --border-strong: #586166; --text: #e9edee; --muted: #a3adb1; --primary: #2bb3bd; --primary-hover: #45c4cd;
-    --on-primary: #0b1a1c; --primary-border: #1d8a92; --link: #5cc8d0; --focus: #4fc3cc; --focus-soft: #173a3e; --row: #9fb3ff; --row-soft: #243058;
-    --col: #f29ac2; --col-soft: #45223a; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #a3adb1; --metric-soft: #252b2f;
-    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #262c30 0 6px, #1c2124 6px 12px); --na: #20262a;
-    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0d1012;
+    --bg: #1c1916; --surface: #24201c; --surface-2: #2d2823; --surface-3: #38322b; --line: #3b352e; --grid: #7a7266;
+    --border: #4b443b; --border-strong: #625a4e; --text: #f1ece4; --muted: #b3aa99; --primary: #e8703a; --primary-hover: #f08250;
+    --on-primary: #1c1916; --primary-border: #b9521f; --link: #5cc8d0; --focus: #f08a55; --focus-soft: #4a2a1a; --row: #9fb3ff; --row-soft: #243058;
+    --col: #6fd3a5; --col-soft: #1d3a2c; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #b3aa99; --metric-soft: #2d2823;
+    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #2d2823 0 6px, #24201c 6px 12px); --na: #221f1b;
+    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0f0d0b;
     --overlay: rgb(0 0 0 / 55%); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #15191c; --surface: #1c2124; --surface-2: #252b2f; --surface-3: #2f363a; --line: #343b40; --grid: #6b757a;
-    --border: #434b50; --border-strong: #586166; --text: #e9edee; --muted: #a3adb1; --primary: #2bb3bd; --primary-hover: #45c4cd;
-    --on-primary: #0b1a1c; --primary-border: #1d8a92; --link: #5cc8d0; --focus: #4fc3cc; --focus-soft: #173a3e; --row: #9fb3ff; --row-soft: #243058;
-    --col: #f29ac2; --col-soft: #45223a; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #a3adb1; --metric-soft: #252b2f;
-    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #262c30 0 6px, #1c2124 6px 12px); --na: #20262a;
-    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0d1012;
+  --bg: #1c1916; --surface: #24201c; --surface-2: #2d2823; --surface-3: #38322b; --line: #3b352e; --grid: #7a7266;
+    --border: #4b443b; --border-strong: #625a4e; --text: #f1ece4; --muted: #b3aa99; --primary: #e8703a; --primary-hover: #f08250;
+    --on-primary: #1c1916; --primary-border: #b9521f; --link: #5cc8d0; --focus: #f08a55; --focus-soft: #4a2a1a; --row: #9fb3ff; --row-soft: #243058;
+    --col: #6fd3a5; --col-soft: #1d3a2c; --sheet: #c8a8f5; --sheet-soft: #342a4a; --metric: #b3aa99; --metric-soft: #2d2823;
+    --hl: #5a4b12; --void: repeating-linear-gradient(135deg, #2d2823 0 6px, #24201c 6px 12px); --na: #221f1b;
+    --error: #ff8a80; --error-soft: #3d1f1d; --warn: #f2c063; --warn-soft: #3a3020; --shadow: 0 1px 0 #0f0d0b;
     --overlay: rgb(0 0 0 / 55%); color-scheme: dark;
 }
 
@@ -409,3 +410,55 @@ li.coord-row + li.coord-row { border-top: 1px solid var(--line); }
 .box.result li { background: none; padding: 0.1rem 0; }
 .src-legend .pill, .template .codehead { text-transform: capitalize; }
 .big-formula .pill { font-weight: 600; }
+
+/* ------------------------------------------------------------------ release comparison
+ * Changes are marked with a symbol in the cell corner (+ new, Δ redefined, ⊘ blocking changed),
+ * not with color: color stays reserved for where a coordinate comes from. */
+.template td.cell { position: relative; }
+.template td.chg-added::before, .template td.chg-dp::before, .template td.chg-void::before, .template td.chg-unvoid::before,
+.legend .sw.chg-added::before, .legend .sw.chg-dp::before, .legend .sw.chg-void::before {
+  position: absolute; left: 0; top: 0; padding: 0 4px; font: 700 10px/16px var(--mono);
+  background: var(--text); color: var(--surface); border-radius: 0 0 4px 0; pointer-events: none;
+}
+.template td.chg-added::before, .legend .sw.chg-added::before { content: "+"; }
+.template td.chg-dp::before, .legend .sw.chg-dp::before { content: "Δ"; }
+.template td.chg-void::before, .template td.chg-unvoid::before, .legend .sw.chg-void::before { content: "⊘"; }
+.legend .sw.chg-added, .legend .sw.chg-dp, .legend .sw.chg-void { position: relative; width: 16px; height: 16px; border: 0; }
+.legend .sw.chg-hdr, .template th.chg-hdr a.hdr { text-decoration: underline wavy var(--text); text-underline-offset: 3px; }
+.legend .sw.chg-hdr { border: 0; width: auto; height: auto; }
+.legend .sw.chg-hdr::before { content: "abc"; font-size: 11px; }
+.chg-note { margin: 0.6rem 0 0.2rem; padding: 0.45rem 0.6rem; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); font-size: 13px; }
+.chg-note.on { border-style: solid; border-color: var(--text); }
+.chg-chip { font: 500 11px/1.7 var(--mono); padding: 0 0.4rem; border-radius: 4px; background: var(--surface-2); color: var(--text); white-space: nowrap; }
+.badge.st-added { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.badge.st-removed { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.badge.st-changed { background: var(--text); color: var(--surface); }
+.badge.st-same { background: var(--surface-2); color: var(--muted); }
+code.changed-code { color: var(--text); background: var(--hl); }
+
+/* ------------------------------------------------------------------ rule explorer */
+main.page.wide { max-width: 1400px; }
+.mono { font-family: var(--mono); }
+.nowrap { white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+table.rules-table td { font-size: 13px; }
+table.rules-table .sev { display: inline-block; vertical-align: middle; margin: 0; }
+.conn { margin: 0.5rem 0 1rem; }
+.conn h3 { margin-top: 0; }
+ul.conn-list { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.3rem 1rem; }
+button.conn-item { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 0.5rem; align-items: center; width: 100%; padding: 0.2rem 0.35rem; border-radius: 4px; }
+button.conn-item:hover { background: var(--surface-2); }
+button.conn-item.on { background: var(--focus-soft); box-shadow: inset 0 0 0 1.5px var(--focus); }
+button.conn-item:focus-visible { outline: 2px solid var(--focus); }
+.conn-item .bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.conn-item .bar span { display: block; height: 100%; background: var(--border-strong); }
+.conn-item .n { font: 500 12px var(--mono); color: var(--muted); }
+
+/* ------------------------------------------------------------------ hierarchies */
+.hier-box { border: 1.5px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 0.4rem 0; padding: 0.35rem 0.6rem; }
+.hier-box > summary { cursor: pointer; }
+ul.hier { list-style: none; margin: 0.2rem 0 0.2rem 0.4rem; padding-left: 0.9rem; border-left: 1.5px solid var(--line); }
+ul.hier > li { margin: 0.15rem 0; }
+ul.hier > li.unused > .hier-row { color: var(--muted); }
+.hier-row { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.45rem; align-items: baseline; }
+.hier-op { font: 700 12px var(--mono); width: 1ch; color: var(--muted); }

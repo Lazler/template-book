@@ -9,8 +9,8 @@ interface SearchIndex { h: [string, "r" | "c" | "s", string, string][]; m: [stri
 interface Result { group: Group; main: string; side?: string; route?: Route; run?: () => void }
 export interface Command { label: string; keys?: string; run: () => void }
 
-type Group = "cell" | "templates" | "headers" | "dims" | "members" | "metrics" | "rules" | "commands";
-const GROUPS: Group[] = ["cell", "templates", "headers", "dims", "members", "metrics", "rules", "commands"];
+type Group = "cell" | "templates" | "headers" | "dims" | "members" | "metrics" | "rules" | "dps" | "commands";
+const GROUPS: Group[] = ["cell", "dps", "templates", "headers", "dims", "members", "metrics", "rules", "commands"];
 const groupName = (g: Group) => t(`g.${g}` as Parameters<typeof t>[0]);
 const LIMIT = 8;
 
@@ -74,6 +74,9 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
     const hit = (s: string) => { const n = norm(s); return terms.every((t) => n.includes(t)); };
     results = [];
     const coord = parseCoordinate(input.value, index);
+    // a number (optionally "dp 123") opens the data point with that id
+    const dpm = input.value.trim().match(/^(?:dp\s*)?(\d{2,8})$/i);
+    if (dpm) results.push({ group: "dps", main: t("pal.dp", { v: dpm[1] }), route: { release: rel, page: "dp", id: dpm[1] } });
     if (coord) results.push({ group: "cell", main: t("pal.cell", { c: `{${tcode(coord.id!)}${coord.row !== undefined ? `, r${coord.row || "*"}` : ""}${coord.col ? `, c${coord.col}` : ""}}` }), route: coord });
     const push = (_group: Group, items: Result[]) => results.push(...items.slice(0, q ? LIMIT : 4));
     if (terms.length) {
@@ -134,12 +137,12 @@ function shortcuts(): [string, [string, string[]][]][] {
   return [
     [L("h.everywhere"), [
       [L("h.search"), [`${L("k.ctrl")}/⌘`, "K"]], [L("h.search2"), ["/"]], [L("h.help"), ["?"]],
-      [L("h.nav"), ["1", "2", "3", "4"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
+      [L("h.nav6"), ["1", "…", "6"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
       [L("h.release"), [",", "."]], [L("h.esc"), ["Esc"]],
     ]],
     [L("h.template"), [
       [L("h.grid"), ["g"]], [L("h.move"), ["←", "↑", "→", "↓"]], [L("h.page"), [L("k.pgup"), L("k.pgdn")]], [L("h.homeend"), [L("k.home"), L("k.end")]],
-      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
+      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.vs"), ["v"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
     ]],
     [L("h.rules"), [[L("h.next"), ["j", "k"]], [L("h.toggle"), ["o"]], [L("h.pin"), ["m"]]]],
   ];

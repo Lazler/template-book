@@ -1,5 +1,5 @@
 import { lang, LANGS, setLang, type Lang } from "./i18n";
-import type { Descriptions, ReleaseIndex, Template } from "./types";
+import type { ChangesSummary, Descriptions, DpShard, Hierarchy, ReleaseIndex, RuleIndexEntry, Template, TemplateChanges } from "./types";
 
 // ---------------------------------------------------------------- fetching
 
@@ -20,6 +20,11 @@ export function getJSON<T>(path: string): Promise<T> {
 export const loadIndex = (rel: string) => getJSON<ReleaseIndex>(`${rel}/index.json`);
 export const loadTemplate = (rel: string, code: string) => getJSON<Template>(`${rel}/templates/${code}.json`);
 export const loadDescriptions = (rel: string) => getJSON<Descriptions>(`${rel}/dictionary/descriptions.json`);
+export const loadRuleIndex = (rel: string) => getJSON<RuleIndexEntry[]>(`${rel}/rules.json`);
+export const loadDpShard = (rel: string, v: number) => getJSON<DpShard>(`${rel}/dp/${String(v % 100).padStart(2, "0")}.json`);
+export const loadHierarchies = (rel: string, domain: string) => getJSON<Hierarchy[]>(`${rel}/dictionary/hier/${domain}.json`);
+export const loadChanges = (rel: string, from: string) => getJSON<ChangesSummary>(`${rel}/changes/${from}.json`);
+export const loadTemplateChanges = (rel: string, from: string, code: string) => getJSON<TemplateChanges>(`${rel}/changes/${from}/${code}.json`);
 
 // ---------------------------------------------------------------- routing
 //   #/<rel>                         overview
@@ -29,7 +34,7 @@ export const loadDescriptions = (rel: string) => getJSON<Descriptions>(`${rel}/d
 //   #/<rel>/<TEMPLATE>[/r<row>/c<col>][/s<sheet>][/h<axis><code>]
 //   (open rows: r*)
 
-export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template";
+export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template" | "rules" | "changes" | "dp";
 
 export interface Route {
   release?: string;
@@ -45,14 +50,18 @@ export interface Route {
   /** query: overview filters */
   fw?: string;
   mod?: string;
+  /** query: compare with this earlier release (template and changes pages) */
+  vs?: string;
+  /** query: template filter on the rules page */
+  tpl?: string;
 }
 
-export interface ReleaseInfo { code: string; date: string; status: string; from: string | null }
+export interface ReleaseInfo { code: string; date: string; status: string; from: string | null; compare?: string[] }
 export const loadReleases = () => getJSON<{ current: string; releases: ReleaseInfo[] }>("releases.json");
 
 // path words are language-neutral; the older German ones are still understood
 const KEYWORDS: Record<string, Page> = {
-  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric",
+  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric", rules: "rules", changes: "changes", dp: "dp",
   modell: "model", dimensionen: "dims", metriken: "metrics", metrik: "metric",
 };
 
@@ -66,7 +75,7 @@ export function parseRoute(hash: string): Route & { lang?: Lang } {
   const r: Route & { lang?: Lang } = {
     lang: l, release: parts[0], page: "home",
     rule: (q.get("rule") ?? q.get("regel")) ?? undefined, fw: (q.get("framework") ?? q.get("rahmenwerk")) ?? undefined,
-    mod: (q.get("module") ?? q.get("modul")) ?? undefined,
+    mod: (q.get("module") ?? q.get("modul")) ?? undefined, vs: q.get("vs") ?? undefined, tpl: q.get("template") ?? undefined,
   };
   const second = parts[1];
   if (!second) return r;
@@ -95,6 +104,9 @@ export function href(r: Route, l: Lang = lang()): string {
     case "metrics": parts.push("metrics"); break;
     case "dim": parts.push("dim", r.id ?? ""); break;
     case "metric": parts.push("metric", r.id ?? ""); break;
+    case "rules": parts.push("rules"); break;
+    case "changes": parts.push("changes"); break;
+    case "dp": parts.push("dp", r.id ?? ""); break;
     case "template":
       parts.push(r.id ?? "");
       if (r.row !== undefined && r.col !== undefined) parts.push("r" + (r.row === "" ? "*" : r.row), "c" + r.col);
@@ -106,6 +118,8 @@ export function href(r: Route, l: Lang = lang()): string {
   if (r.page === "template" && r.rule) q.set("rule", r.rule);
   if (r.page === "home" && r.fw) q.set("framework", r.fw);
   if (r.page === "home" && r.mod) q.set("module", r.mod);
+  if ((r.page === "template" || r.page === "changes") && r.vs) q.set("vs", r.vs);
+  if (r.page === "rules" && r.tpl) q.set("template", r.tpl);
   const qs = q.toString();
   return "#/" + parts.map(encodeURIComponent).join("/") + (qs ? "?" + qs : "");
 }

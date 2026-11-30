@@ -1,7 +1,7 @@
-import { cellHref, getJSON, href, loadDescriptions, tcode } from "../data";
+import { cellHref, getJSON, href, loadDescriptions, loadHierarchies, tcode } from "../data";
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
-import type { DimDetail, DimIndexEntry, MetricDetail, MetricIndexEntry, ReleaseIndex, Usage } from "../types";
+import type { DimDetail, DimIndexEntry, Hierarchy, MetricDetail, MetricIndexEntry, ReleaseIndex, Usage } from "../types";
 
 type K = Parameters<typeof t>[0];
 const periodShort = (p: string | null) => (p ? t(`period.short.${periodKey(p)}` as K) : "–");
@@ -108,6 +108,33 @@ function usageSection(index: ReleaseIndex, usage: Usage[], memberLabel?: (code: 
   );
 }
 
+/** A hierarchy as a nested list built from the parent links; "= sum" marks items that equal the sum of their children. */
+function hierarchyTree(hr: Hierarchy, used: Map<string, number>): HTMLElement {
+  const kids = new Map<string | null, typeof hr.items>();
+  const codes = new Set(hr.items.map((i) => i.code));
+  for (const it of hr.items) {
+    const p = it.parent && codes.has(it.parent) ? it.parent : null;
+    kids.set(p, [...(kids.get(p) ?? []), it]);
+  }
+  const cmpText = (c: string | null) => (c === "=" ? t("hi.sum") : c === ">=" ? t("hi.ge") : c === "<=" ? t("hi.le") : null);
+  const node = (parent: string | null, depth: number): HTMLElement | null => {
+    const list = kids.get(parent);
+    if (!list?.length || depth > 30) return null;
+    return h("ul", { class: "hier" }, list.map((it) => h("li", { class: used.get(it.code) ? "" : "unused" },
+      h("span", { class: "hier-row" },
+        it.op ? h("span", { class: "hier-op", title: it.op === "-" ? "−" : "+" }, it.op === "-" ? "−" : "+") : null,
+        h("span", {}, it.label ?? it.code),
+        h("code", {}, it.code),
+        cmpText(it.cmp) ? h("span", { class: "pill neutral" }, cmpText(it.cmp)!) : null),
+      node(it.code, depth + 1))));
+  };
+  return h("details", { class: "hier-box" },
+    h("summary", {}, h("strong", {}, hr.name ?? hr.code ?? "–"), " ", h("span", { class: "pill neutral" }, hr.tree ? t("hi.tree") : t("hi.subset")), " ",
+      h("span", { class: "hint" }, t("hi.items", { n: hr.items.length })), hr.code ? [" ", h("code", {}, hr.code)] : null),
+    hr.description ? h("p", { class: "hint" }, hr.description) : null,
+    node(null, 0));
+}
+
 export async function dimPage(index: ReleaseIndex, code: string): Promise<HTMLElement> {
   const rel = index.release;
   const [d, desc] = await Promise.all([getJSON<DimDetail>(`${rel}/dictionary/dim/${code}.json`), loadDescriptions(rel)]);
@@ -147,8 +174,25 @@ export async function dimPage(index: ReleaseIndex, code: string): Promise<HTMLEl
       h("div", { class: "table-scroll" }, h("table", { class: "list" },
         h("thead", {}, h("tr", {}, h("th", {}, t("t.member")), h("th", {}, t("dd.code")), h("th", { class: "num" }, t("d.col.cells")))), memberBody)),
     ),
+    hierSection(index.release, d),
     usageSection(index, d.usage, (c) => labelOf.get(c) ?? null),
   );
+}
+
+function hierSection(rel: string, d: DimDetail): HTMLElement | null {
+  if (!d.domain.code || !d.hierarchies) return null;
+  const used = new Map(d.members.map((m) => [m.code, m.used]));
+  const host = h("div");
+  let loaded = false;
+  const box = h("details", { class: "usage", ontoggle: async () => {
+    if (loaded || !box.open) return;
+    loaded = true;
+    try {
+      const hs = await loadHierarchies(rel, d.domain.code!);
+      host.replaceChildren(h("p", { class: "hint" }, t("hi.hint")), ...(hs.length ? hs.map((hr) => hierarchyTree(hr, used)) : [h("p", { class: "hint" }, t("hi.none"))]));
+    } catch { host.replaceChildren(h("p", { class: "hint" }, t("hi.none"))); }
+  } }, h("summary", {}, t("hi.show", { n: d.hierarchies })), host);
+  return h("section", {}, h("h2", {}, t("hi.title")), h("p", {}, t("hi.lead")), box);
 }
 
 export async function metricPage(index: ReleaseIndex, code: string): Promise<HTMLElement> {
