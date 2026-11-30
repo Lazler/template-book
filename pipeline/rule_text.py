@@ -10,6 +10,7 @@ clickable chips:
     "text"                                     plain text
     {"t": "ref", "table", "row", "col", "sheet", "label", ...}   one cell or a cell pattern
     {"t": "item", "code", "label"}             a dictionary member, e.g. [eba_qAS:qx2004]
+    {"t": "dim", "code", "label"}              a dimension, e.g. qEBB in a where/sub clause
     {"t": "val", "v"}                          a literal value
 
 Unknown operators do not fail: the rule gets ``complete = False`` and the
@@ -116,6 +117,9 @@ class _Renderer:
             return [self.value(n.scalar)]
         refs = [r for r in n.refs if r.kind == "variable"]
         items = [r for r in n.refs if r.kind == "item"]
+        props = [r for r in n.refs if r.kind == "property"]
+        if props:  # a dimension, e.g. in "where qEBB in {...}"
+            return [{"t": "dim", "code": r.item_code, "label": r.item_label} for r in props[:1]]
         if items:
             segs = [{"t": "item", "code": r.item_code, "label": r.item_label} for r in items]
             return self.join(segs, ", ")
@@ -192,6 +196,11 @@ class _Renderer:
         if op == "xor":
             return ["entweder ", *self.expr(ch[0], mode), " oder ", *self.expr(ch[1], mode)]
         if op == "not":
+            inner = ch[0]
+            while inner.op == "()" and inner.children:
+                inner = inner.children[0]
+            if inner.op == "isnull" and inner.children:  # not(isnull(x)): "x must not be empty"
+                return [*self.expr(inner.children[0]), " darf nicht leer sein" if mode == "assert" else " nicht leer ist"]
             return ["nicht (", *self.expr(ch[0], mode), ")"]
         if op == "isnull":
             return [*self.expr(ch[0]), " muss leer sein" if mode == "assert" else " leer ist"]
@@ -200,6 +209,20 @@ class _Renderer:
             tmpl = COMPARISONS[op][0 if mode == "assert" else 1]
             before, after = tmpl.split("{R}")
             return [*left, " " + before, *right, after] if mode != "value" else [*left, f" {op} ", *right]
+        if op in ("where", "filter") and len(ch) == 2:
+            return [*self.expr(ch[0], mode, aggregated), " (soweit ", *self.expr(ch[1], "cond"), ")"]
+        if op == "sub" and len(ch) == 2:
+            return [*self.expr(ch[0], mode, aggregated), " (mit ", *self.expr(ch[1], "value"), ")"]
+        if op == "time_shift" and ch:
+            # time_shift(operand, period indicator, shift number, dimension) -> value of an earlier period
+            unit = {"A": ("Jahr", "Jahre"), "S": ("Halbjahr", "Halbjahre"), "Q": ("Quartal", "Quartale"),
+                    "M": ("Monat", "Monate")}.get((ch[1].scalar or "").strip() if len(ch) > 1 else "", ("Periode", "Perioden"))
+            try:
+                n_shift = int((ch[2].scalar or "1").strip()) if len(ch) > 2 else 1
+            except ValueError:
+                n_shift = 1
+            when = f"{abs(n_shift)} {unit[0] if abs(n_shift) == 1 else unit[1]} {'zuvor' if n_shift > 0 else 'später'}"
+            return [*self.expr(ch[0], mode, aggregated), f" (Wert von vor {when.replace(' zuvor', '')})" if n_shift > 0 else f" (Wert {when})"]
         if op in AGGREGATES and ch:
             return [AGGREGATES[op] + " ", *self.expr(ch[0], "value", aggregated=True)]
         if op in ARITH and len(ch) == 2:
@@ -224,6 +247,8 @@ def render(root: Node | None) -> Rendered:
     if root is None:
         return Rendered(["…"], [], False)
     r = _Renderer()
+    while root.op == "()" and len(root.children) == 1:  # "(a >= b)" at the top level
+        root = root.children[0]
     segs = r.expr(root, "assert")
     if root.op not in COMPARISONS and root.op not in ("if-then-else", "and", "or", "isnull", "not", "xor"):
         r.complete = False

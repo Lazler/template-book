@@ -1,5 +1,8 @@
 {
-  "templates": ["F_01.01", "C_01.00", "F_32.01"],
+  "frameworks": [
+    "FINREP",
+    "COREP"
+  ],
   "releases": [
     {
       "code": "4.2",

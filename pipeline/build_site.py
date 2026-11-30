@@ -1,376 +1,411 @@
 #!/usr/bin/env python3
-"""Build the static site data (JSON per template) from an exported DPM release.
+"""Build the static site data from an exported DPM release.
 
-    python pipeline/build_site.py data/parquet/4.2 web/public/data --tables F_01.01
+    python pipeline/build_site.py data/parquet/4.2 web/public/data                       # FINREP + COREP
+    python pipeline/build_site.py data/parquet/4.2 web/public/data --frameworks FINREP
+    python pipeline/build_site.py data/parquet/4.2 web/public/data --tables F_01.01 C_01.00
 
-Writes
-    <out>/<release>/templates/<CODE>.json   layout, data points and rules of one template
-    <out>/<release>/index.json              templates built for this release
-    <out>/releases.json                     all releases found in <out>
+Writes under <out>/<release>/
+    index.json                    frameworks, modules and templates (navigation)
+    templates/<CODE>.json         layout, cells (data point + where each coordinate comes from), rules
+    dictionary/dimensions.json    every dimension used by the built templates
+    dictionary/metrics.json       every metric used by the built templates
+    dictionary/dim/<code>.json    one dimension: domain, members, cells that use it
+    dictionary/metric/<code>.json one metric: cells that use it
+    dictionary/descriptions.json  EBA descriptions of members, dimensions, metrics and domains
+and <out>/releases.json (all releases found in <out>).
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_rules import build_rules, prepare_rule_tables  # noqa: E402
+from common import clean, flag, rows  # noqa: E402
 from dpm_sql import connect  # noqa: E402
-import rule_text  # noqa: E402
+
+MAX_CELLS_PER_TEMPLATE_IN_DICT = 60   # cells listed per template on a dimension/metric page
+MAX_KEY_VALUES = 400                  # allowed values listed for a key column
 
 
-def rows(con, sql: str, params: list | None = None) -> list[dict]:
-    cur = con.execute(sql, params or [])
-    names = [d[0] for d in cur.description]
-    return [dict(zip(names, r)) for r in cur.fetchall()]
+def write_json(path: Path, data, pretty: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1 if pretty else None,
+                               separators=None if pretty else (",", ":")))
 
 
-def flag(v) -> bool:
-    return bool(v) and v != 0
+def prop_code(code: str | None, pid: int) -> str:
+    """Dimensions/metrics are addressed by their code; fall back to the id if a code is missing."""
+    return code or f"P{pid}"
 
 
-def clean(v: str | None) -> str | None:
-    return v.strip() if isinstance(v, str) else v
+# --------------------------------------------------------------------------- shared lookups
+
+class Lookups:
+    """Labels and codes of properties (dimensions, metrics) and items (members) for one release."""
+
+    def __init__(self, con, rel: int):
+        self.items: dict[int, dict] = {}
+        for r in rows(con, """
+            SELECT i.ItemID, trim(i.Name) AS label, ic.Code AS code, ic.Signature AS sig, c.Code AS domain
+            FROM Item i
+            LEFT JOIN ItemCategory ic ON ic.ItemID = i.ItemID AND valid_in(ic.StartReleaseID, ic.EndReleaseID, ?)
+            LEFT JOIN Category c ON c.CategoryID = ic.CategoryID
+        """, [rel]):
+            self.items[r["ItemID"]] = r
+        self.props: dict[int, dict] = {}
+        for r in rows(con, """
+            SELECT p.PropertyID, p.IsMetric, dt.Name AS datatype, p.PeriodType AS period, dom.Code AS domain
+            FROM Property p
+            LEFT JOIN DataType dt ON dt.DataTypeID = p.DataTypeID
+            LEFT JOIN PropertyCategory pc ON pc.PropertyID = p.PropertyID AND valid_in(pc.StartReleaseID, pc.EndReleaseID, ?)
+            LEFT JOIN Category dom ON dom.CategoryID = pc.CategoryID
+        """, [rel]):
+            self.props[r["PropertyID"]] = r
+
+    def prop(self, pid: int) -> tuple[str, str | None]:
+        it = self.items.get(pid, {})
+        return prop_code(it.get("code"), pid), it.get("label")
+
+    def member(self, iid: int) -> tuple[str, str | None]:
+        it = self.items.get(iid, {})
+        return it.get("sig") or it.get("code") or f"I{iid}", it.get("label")
 
 
-# --------------------------------------------------------------------------- layout
+# --------------------------------------------------------------------------- one template
 
-def build_axes(headers: list[dict]) -> dict:
-    """Group headers by direction, add depth and order, keep parent links."""
-    axes: dict[str, list] = {"X": [], "Y": [], "Z": []}
-    by_id = {h["HeaderID"]: h for h in headers}
+class TemplateBuilder:
+    def __init__(self, con, lk: Lookups, rel: int):
+        self.con, self.lk, self.rel = con, lk, rel
 
-    def depth(h, seen=()):
-        p = h["ParentHeaderID"]
-        return 0 if p is None or p not in by_id or p in seen else 1 + depth(by_id[p], seen + (p,))
+    def context_pairs(self, context_ids: set[int]) -> dict[int, list[tuple[int, int]]]:
+        if not context_ids:
+            return {}
+        out: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        for r in rows(self.con, "SELECT ContextID, PropertyID, ItemID FROM ContextComposition WHERE ContextID IN (SELECT unnest(?::INT[]))",
+                      [sorted(context_ids)]):
+            out[r["ContextID"]].append((r["PropertyID"], r["ItemID"]))
+        return out
 
-    for h in sorted(headers, key=lambda h: (h["Direction"], h["Order"] or 0)):
-        axes.setdefault(h["Direction"], []).append({
-            "id": h["HeaderID"],
-            "code": h["Code"],
-            "label": clean(h["Label"]),
-            "parent": h["ParentHeaderID"],
-            "depth": depth(h),
-            "abstract": flag(h["IsAbstract"]),
-            "key": flag(h["IsKey"]),
-        })
-    return axes
+    def key_values(self, subcat_vid: int | None) -> list[dict]:
+        if subcat_vid is None:
+            return []
+        vals = rows(self.con, """
+            SELECT sci.ItemID, sci.ParentItemID, trim(coalesce(sci.Label, i.Name)) AS label
+            FROM SubCategoryItem sci JOIN Item i USING (ItemID)
+            WHERE sci.SubCategoryVID = ? ORDER BY sci."Order"
+        """, [subcat_vid])
+        return [{"code": self.lk.member(v["ItemID"])[0], "label": v["label"]} for v in vals[:MAX_KEY_VALUES]] + (
+            [{"code": None, "label": f"… {len(vals) - MAX_KEY_VALUES} weitere"}] if len(vals) > MAX_KEY_VALUES else [])
 
+    def build(self, tv: dict) -> dict:
+        con, lk, vid = self.con, self.lk, tv["TableVID"]
+        headers = rows(con, """
+            SELECT h.Direction, tvh."Order", hv.Code, trim(hv.Label) AS Label, tvh.HeaderID, tvh.ParentHeaderID,
+                   tvh.IsAbstract, h.IsKey, hv.PropertyID, hv.ContextID, hv.SubCategoryVID
+            FROM TableVersionHeader tvh JOIN HeaderVersion hv USING (HeaderVID) JOIN Header h ON h.HeaderID = tvh.HeaderID
+            WHERE tvh.TableVID = ?
+        """, [vid])
+        cells = rows(con, """
+            SELECT c.CellID, c.RowID, c.ColumnID, c.SheetID, tvc.IsVoid, tvc.IsExcluded, tvc.IsNullable, tvc.Sign,
+                   tvc.VariableVID, vv.VariableID, vv.PropertyID AS metric_pid, vv.ContextID
+            FROM TableVersionCell tvc JOIN Cell c USING (CellID)
+            LEFT JOIN VariableVersion vv ON vv.VariableVID = tvc.VariableVID
+            WHERE tvc.TableVID = ?
+        """, [vid])
+        ctx = self.context_pairs({h["ContextID"] for h in headers if h["ContextID"]}
+                                 | {c["ContextID"] for c in cells if c["ContextID"]}
+                                 | ({tv["ContextID"]} if tv["ContextID"] else set()))
 
-# --------------------------------------------------------------------------- data points
+        # per-template dictionary so cells only carry codes
+        dims: dict[str, str | None] = {}
+        members: dict[str, str | None] = {}
+        metrics: dict[str, dict] = {}
 
-def build_datapoints(con, variable_vids: list[int], rel: int) -> dict:
-    if not variable_vids:
-        return {}
-    metrics = rows(con, """
-        SELECT vv.VariableVID, vv.VariableID, i.Name AS label, ic.Code AS code, dt.Name AS datatype, p.PeriodType AS period
-        FROM VariableVersion vv
-        LEFT JOIN Item i ON i.ItemID = vv.PropertyID
-        LEFT JOIN Property p ON p.PropertyID = vv.PropertyID
-        LEFT JOIN DataType dt ON dt.DataTypeID = p.DataTypeID
-        LEFT JOIN ItemCategory ic ON ic.ItemID = vv.PropertyID AND valid_in(ic.StartReleaseID, ic.EndReleaseID, ?)
-        WHERE vv.VariableVID IN (SELECT unnest(?::INT[]))
-    """, [rel, variable_vids])
-    dims = rows(con, """
-        SELECT vv.VariableVID, pi.Name AS dim_label, pc.Code AS dim_code,
-               mi.Name AS mem_label, mc.Signature AS mem_code, cat.Code AS domain_code, cat.Name AS domain_label
-        FROM VariableVersion vv
-        JOIN ContextComposition cc ON cc.ContextID = vv.ContextID
-        JOIN Item pi ON pi.ItemID = cc.PropertyID
-        JOIN Item mi ON mi.ItemID = cc.ItemID
-        LEFT JOIN ItemCategory pc ON pc.ItemID = cc.PropertyID AND valid_in(pc.StartReleaseID, pc.EndReleaseID, ?)
-        LEFT JOIN ItemCategory mc ON mc.ItemID = cc.ItemID AND valid_in(mc.StartReleaseID, mc.EndReleaseID, ?)
-        LEFT JOIN Category cat ON cat.CategoryID = mc.CategoryID
-        WHERE vv.VariableVID IN (SELECT unnest(?::INT[]))
-        ORDER BY vv.VariableVID, pc.Code
-    """, [rel, rel, variable_vids])
-    out = {}
-    for m in metrics:
-        out[m["VariableVID"]] = {
-            "variable": m["VariableID"],
-            "metric": {"code": m["code"], "label": clean(m["label"]), "datatype": m["datatype"], "period": m["period"]},
-            "dims": [],
-        }
-    for d in dims:
-        out[d["VariableVID"]]["dims"].append({
-            "code": d["dim_code"], "label": clean(d["dim_label"]),
-            "member": d["mem_code"], "memberLabel": clean(d["mem_label"]),
-            "domain": d["domain_code"], "domainLabel": clean(d["domain_label"]),
-        })
-    return out
+        def dim_member(pid: int, iid: int) -> tuple[str, str]:
+            dc, dl = lk.prop(pid)
+            mc, ml = lk.member(iid)
+            dims[dc] = dl
+            members[mc] = ml
+            return dc, mc
 
+        def metric(pid: int | None) -> str | None:
+            if pid is None:
+                return None
+            code, label = lk.prop(pid)
+            p = lk.props.get(pid, {})
+            metrics[code] = {"label": label, "datatype": p.get("datatype"), "period": p.get("period")}
+            return code
 
-# --------------------------------------------------------------------------- rules
+        # what each header (incl. its ancestors) and the table itself contribute to a cell's coordinate
+        by_id = {h["HeaderID"]: h for h in headers}
+        contrib: dict[int, dict] = {}
+        for h in headers:
+            pairs = [dim_member(p, i) for p, i in ctx.get(h["ContextID"], [])]
+            mp = h["PropertyID"]
+            is_metric = mp is not None and flag(lk.props.get(mp, {}).get("IsMetric"))
+            contrib[h["HeaderID"]] = {"pairs": pairs, "metric": metric(mp) if is_metric and not flag(h["IsKey"]) else None}
 
-def norm_severity(s: str | None) -> str | None:
-    return s.strip().lower() if s else None
+        def lineage(hid: int | None) -> list[int]:
+            out, seen = [], set()
+            while hid is not None and hid in by_id and hid not in seen:
+                out.append(hid)
+                seen.add(hid)
+                hid = by_id[hid]["ParentHeaderID"]
+            return out
 
+        table_pairs = {dim_member(p, i) for p, i in ctx.get(tv["ContextID"], [])} if tv["ContextID"] else set()
+        table_metric = metric(tv["PropertyID"]) if tv["PropertyID"] and flag(lk.props.get(tv["PropertyID"], {}).get("IsMetric")) else None
 
-def precondition_text(expr: str | None) -> str | None:
-    """'{v_F_01.01} and {v_F_20.01}' -> 'F 01.01 und F 20.01 werden gemeldet'."""
-    if not expr:
-        return None
-    tables = re.findall(r"\{v_([^}]+)\}", expr)
-    rest = re.sub(r"\{v_[^}]+\}|\band\b|\s|\(|\)", "", expr)
-    if not tables or rest:
-        return None
-    names = [t.replace("_", " ") for t in tables]
-    if len(names) == 1:
-        return f"Nur prüfen, wenn {names[0]} gemeldet wird."
-    return f"Nur prüfen, wenn {', '.join(names[:-1])} und {names[-1]} gemeldet werden."
+        axes: dict[str, list] = {"X": [], "Y": [], "Z": []}
+        for h in sorted(headers, key=lambda h: (h["Direction"], h["Order"] or 0)):
+            entry = {
+                "id": h["HeaderID"], "code": h["Code"], "label": h["Label"], "parent": h["ParentHeaderID"],
+                "depth": len(lineage(h["HeaderID"])) - 1, "abstract": flag(h["IsAbstract"]), "key": flag(h["IsKey"]),
+                "adds": [list(p) for p in contrib[h["HeaderID"]]["pairs"]],
+                "metric": contrib[h["HeaderID"]]["metric"],
+            }
+            if entry["key"] and h["PropertyID"]:
+                kc, kl = lk.prop(h["PropertyID"])
+                kp = lk.props.get(h["PropertyID"], {})
+                entry["keyProp"] = {"code": kc, "label": kl, "datatype": kp.get("datatype"), "domain": kp.get("domain"),
+                                    "values": self.key_values(h["SubCategoryVID"])}
+            axes[h["Direction"]].append(entry)
 
-
-def build_rules(con, table_vid: int, rel: int) -> tuple[list[dict], dict[int, list[str]]]:
-    vids = [r["OperationVID"] for r in rows(con, """
-        SELECT DISTINCT n.OperationVID
-        FROM TableVersionCell tvc
-        JOIN OperandReferenceLocation l USING (CellID)
-        JOIN OperandReference r USING (OperandReferenceID)
-        JOIN OperationNode n USING (NodeID)
-        JOIN OperationVersion ov ON ov.OperationVID = n.OperationVID
-        WHERE tvc.TableVID = ? AND valid_in(ov.StartReleaseID, ov.EndReleaseID, ?)
-    """, [table_vid, rel])]
-    if not vids:
-        return [], {}
-    con.execute("CREATE OR REPLACE TEMP TABLE _vids AS SELECT unnest(?::INT[]) AS OperationVID", [vids])
-
-    ops = rows(con, """
-        SELECT ov.OperationVID, op.Code, op.Type, op.Source, ov.Expression, ov.Description, ov.Endorsement,
-               d.Error, pre.Expression AS pre_expr, preop.Code AS pre_code
-        FROM _vids JOIN OperationVersion ov USING (OperationVID)
-        JOIN Operation op USING (OperationID)
-        LEFT JOIN OperationVersionData d USING (OperationVID)
-        LEFT JOIN OperationVersion pre ON pre.OperationVID = ov.PreconditionOperationVID
-        LEFT JOIN Operation preop ON preop.OperationID = pre.OperationID
-    """)
-    scopes = rows(con, """
-        SELECT os.OperationVID, os.Severity, os.FromSubmissionDate, mv.Code AS module, mv.VersionNumber
-        FROM _vids JOIN OperationScope os USING (OperationVID)
-        JOIN OperationScopeComposition osc USING (OperationScopeID)
-        JOIN ModuleVersion mv USING (ModuleVID)
-        WHERE os.IsActive <> 0 AND valid_in(mv.StartReleaseID, mv.EndReleaseID, ?)
-        ORDER BY mv.Code
-    """, [rel])
-    nodes = rows(con, """
-        SELECT n.OperationVID, n.NodeID, n.ParentNodeID, o.Symbol AS op, coalesce(a."Order", 0) AS arg_order,
-               n.IsLeaf, n.Scalar, n.FallbackValue, n.UseIntervalArithmetics, n.AbsoluteTolerance
-        FROM _vids JOIN OperationNode n USING (OperationVID)
-        LEFT JOIN Operator o USING (OperatorID)
-        LEFT JOIN OperatorArgument a USING (ArgumentID)
-    """)
-    # one row per referenced cell, with row/column/sheet labels from the current version of that table
-    refs = rows(con, """
-        WITH loc AS (
-            SELECT n.NodeID, r.OperandReference AS kind, r.ItemID, l.CellID, l."Table" AS tbl, l.Row, l."Column", l.Sheet
-            FROM _vids JOIN OperationNode n USING (OperationVID)
-            JOIN OperandReference r USING (NodeID)
-            LEFT JOIN OperandReferenceLocation l USING (OperandReferenceID)
-        ),
-        cur AS (
-            SELECT TableID, TableVID FROM TableVersion WHERE valid_in(StartReleaseID, EndReleaseID, ?)
-        ),
-        lbl AS (SELECT * FROM header_labels),
-        dims AS (  -- an axis with a single member carries no information in a cell label
-            SELECT tvc.TableVID, count(DISTINCT c.RowID) AS nrows, count(DISTINCT c.ColumnID) AS ncols
-            FROM TableVersionCell tvc JOIN Cell c USING (CellID) GROUP BY ALL
-        )
-        SELECT loc.*, tv.TableVID AS this_tvid,
-               CASE WHEN dims.nrows > 1 THEN lr.Label END AS row_label,
-               CASE WHEN dims.ncols > 1 THEN lc.Label END AS col_label,
-               ls.Label AS sheet_label,
-               it.Name AS item_label, ic.Signature AS item_code
-        FROM loc
-        LEFT JOIN Cell c ON c.CellID = loc.CellID
-        LEFT JOIN cur tv ON tv.TableID = c.TableID
-        LEFT JOIN lbl lr ON lr.TableVID = tv.TableVID AND lr.HeaderID = c.RowID
-        LEFT JOIN lbl lc ON lc.TableVID = tv.TableVID AND lc.HeaderID = c.ColumnID
-        LEFT JOIN lbl ls ON ls.TableVID = tv.TableVID AND ls.HeaderID = c.SheetID
-        LEFT JOIN dims ON dims.TableVID = tv.TableVID
-        LEFT JOIN Item it ON it.ItemID = loc.ItemID
-        LEFT JOIN ItemCategory ic ON ic.ItemID = loc.ItemID AND valid_in(ic.StartReleaseID, ic.EndReleaseID, ?)
-    """, [rel, rel])
-
-    refs_by_node: dict[int, list[rule_text.Ref]] = defaultdict(list)
-    cells_by_vid: dict[int, set[int]] = defaultdict(set)
-    node_vid = {n["NodeID"]: n["OperationVID"] for n in nodes}
-    for r in refs:
-        refs_by_node[r["NodeID"]].append(rule_text.Ref(
-            kind=r["kind"], table=r["tbl"], row=r["Row"], col=r["Column"], sheet=r["Sheet"],
-            row_label=r["row_label"], col_label=r["col_label"], sheet_label=r["sheet_label"],
-            item_code=r["item_code"], item_label=clean(r["item_label"]),
-        ))
-        if r["this_tvid"] == table_vid and r["CellID"] is not None:
-            cells_by_vid[node_vid[r["NodeID"]]].add(r["CellID"])
-
-    nodes_by_vid: dict[int, list[rule_text.Node]] = defaultdict(list)
-    for n in nodes:
-        nodes_by_vid[n["OperationVID"]].append(rule_text.Node(
-            id=n["NodeID"], parent=n["ParentNodeID"], op=n["op"], arg_order=n["arg_order"],
-            is_leaf=flag(n["IsLeaf"]), scalar=n["Scalar"], fallback=n["FallbackValue"],
-            interval=flag(n["UseIntervalArithmetics"]),
-            tolerance=float(n["AbsoluteTolerance"]) if n["AbsoluteTolerance"] is not None else None,
-            refs=refs_by_node.get(n["NodeID"], []),
-        ))
-    scopes_by_vid: dict[int, list[dict]] = defaultdict(list)
-    for s in scopes:
-        scopes_by_vid[s["OperationVID"]].append({
-            "module": s["module"], "version": s["VersionNumber"],
-            "severity": norm_severity(s["Severity"]), "from": s["FromSubmissionDate"],
-        })
-
-    # The same formula is sometimes published under two codes -> one entry with aliases.
-    groups: dict[tuple, dict] = {}
-    for o in sorted(ops, key=lambda o: o["Code"]):
-        vid = o["OperationVID"]
-        key = (re.sub(r"\s+", "", o["Expression"] or ""), o["pre_expr"] or "")
-        if key in groups:
-            g = groups[key]
-            g["aliases"].append(o["Code"])
-            g["_vids"].append(vid)
-            for s in scopes_by_vid.get(vid, []):
-                if s not in g["scopes"]:
-                    g["scopes"].append(s)
-            continue
-        rendered = rule_text.render(rule_text.build_tree(nodes_by_vid.get(vid, [])))
-        sev = [s["severity"] for s in scopes_by_vid.get(vid, []) if s["severity"]]
-        groups[key] = {
-            "code": o["Code"],
-            "aliases": [],
-            "type": o["Type"],
-            "source": o["Source"],
-            "expression": o["Expression"],
-            "text": rendered.segments,
-            "notes": rendered.notes,
-            "complete": rendered.complete,
-            "precondition": ({"code": o["pre_code"], "expression": o["pre_expr"],
-                              "text": precondition_text(o["pre_expr"])} if o["pre_expr"] else None),
-            "error": o["Error"],
-            "scopes": list(scopes_by_vid.get(vid, [])),
-            "severity": "error" if "error" in sev else ("warning" if sev else None),
-            "_vids": [vid],
-        }
-
-    rules = []
-    rules_by_cell: dict[int, list[str]] = defaultdict(list)
-    for g in groups.values():
-        sev = {s["severity"] for s in g["scopes"] if s["severity"]}
-        g["severity"] = "error" if "error" in sev else ("warning" if sev else None)
-        g["active"] = bool(g["scopes"])
-        cells = set().union(*(cells_by_vid.get(v, set()) for v in g.pop("_vids")))
+        code_of = {h["HeaderID"]: h["Code"] for h in headers}
+        cell_out = {}
+        rules, rules_by_cell = build_rules(con, vid, self.rel)
         for c in cells:
-            rules_by_cell[c].append(g["code"])
-        rules.append(g)
-    rules.sort(key=lambda r: r["code"])
-    return rules, rules_by_cell
+            key = "|".join(code_of.get(h, "") if h is not None else "" for h in (c["RowID"], c["ColumnID"], c["SheetID"]))
+            dp = None
+            if c["VariableVID"] is not None:
+                sources = {"row": c["RowID"], "col": c["ColumnID"], "sheet": c["SheetID"]}
+                lin = {axis: lineage(hid) for axis, hid in sources.items()}
+
+                def source_of(pair) -> str | None:
+                    for axis in ("row", "col", "sheet"):
+                        if any(pair in contrib[h]["pairs"] for h in lin[axis]):
+                            return axis
+                    return "table" if pair in table_pairs else None
+
+                mcode = metric(c["metric_pid"])
+                msrc = next((axis for axis in ("row", "col", "sheet") if any(contrib[h]["metric"] == mcode for h in lin[axis])),
+                            "table" if table_metric == mcode else None)
+                d = []
+                for p, i in sorted(ctx.get(c["ContextID"], []), key=lambda x: lk.prop(x[0])[0]):
+                    pair = dim_member(p, i)
+                    d.append([pair[0], pair[1], source_of(pair)])
+                dp = {"v": c["VariableID"], "m": mcode, "mFrom": msrc, "d": d}
+            cell_out[key] = {
+                "id": c["CellID"], "void": flag(c["IsVoid"]), "excluded": flag(c["IsExcluded"]),
+                "nullable": flag(c["IsNullable"]), "sign": c["Sign"], "dp": dp,
+                "rules": sorted(rules_by_cell.get(c["CellID"], [])),
+            }
+
+        return {
+            "code": tv["Code"], "name": clean(tv["Name"]),
+            "description": clean(tv["Description"]) if clean(tv["Description"]) != clean(tv["Name"]) else None,
+            "flags": {k: flag(tv[k]) for k in ("IsAbstract", "HasOpenColumns", "HasOpenRows", "HasOpenSheets", "IsNormalised", "IsFlat")},
+            "modules": tv["modules"], "parent": tv["parent"], "children": tv["children"],
+            "tableContext": {"metric": table_metric, "adds": [list(p) for p in sorted(table_pairs)]},
+            "axes": axes,
+            "dict": {"dims": dims, "members": members, "metrics": metrics},
+            "cells": cell_out,
+            "rules": rules,
+        }
 
 
-# --------------------------------------------------------------------------- template
+# --------------------------------------------------------------------------- template list
 
-def build_template(con, code: str, rel: int) -> dict | None:
-    tv = rows(con, """
+def list_templates(con, rel: int, frameworks: list[str] | None, codes: list[str] | None) -> list[dict]:
+    tvs = rows(con, """
         SELECT tv.*, t.IsAbstract, t.HasOpenColumns, t.HasOpenRows, t.HasOpenSheets, t.IsNormalised, t.IsFlat
         FROM TableVersion tv JOIN "Table" t USING (TableID)
-        WHERE tv.Code = ? AND valid_in(tv.StartReleaseID, tv.EndReleaseID, ?)
-    """, [code, rel])
-    if not tv:
-        return None
-    tv = tv[0]
-    vid = tv["TableVID"]
-
-    modules = rows(con, """
-        SELECT f.Code AS framework, f.Name AS framework_name, mv.Code AS module, mv.Name AS module_name,
+        WHERE valid_in(tv.StartReleaseID, tv.EndReleaseID, ?)
+    """, [rel])
+    mods = rows(con, """
+        SELECT mvc.TableVID, f.Code AS framework, f.Name AS framework_name, mv.Code AS module, trim(mv.Name) AS module_name,
                mv.VersionNumber AS version, mv.FromReferenceDate AS "from", mv.ToReferenceDate AS "to"
         FROM ModuleVersionComposition mvc
         JOIN ModuleVersion mv USING (ModuleVID) JOIN Module m USING (ModuleID) JOIN Framework f USING (FrameworkID)
-        WHERE mvc.TableVID = ? ORDER BY mv.Code
-    """, [vid])
-    headers = rows(con, """
-        SELECT h.Direction, tvh."Order", hv.Code, hv.Label, tvh.HeaderID, tvh.ParentHeaderID, tvh.IsAbstract, h.IsKey
-        FROM TableVersionHeader tvh JOIN HeaderVersion hv USING (HeaderVID) JOIN Header h ON h.HeaderID = tvh.HeaderID
-        WHERE tvh.TableVID = ?
-    """, [vid])
-    cells = rows(con, """
-        SELECT c.CellID, c.RowID, c.ColumnID, c.SheetID, tvc.IsVoid, tvc.IsExcluded, tvc.IsNullable, tvc.Sign, tvc.VariableVID
-        FROM TableVersionCell tvc JOIN Cell c USING (CellID) WHERE tvc.TableVID = ?
-    """, [vid])
+        WHERE valid_in(mv.StartReleaseID, mv.EndReleaseID, ?)
+        ORDER BY mv.Code
+    """, [rel])
+    by_vid = defaultdict(list)
+    for m in mods:
+        by_vid[m.pop("TableVID")].append(m)
+    code_by_tid = {t["TableID"]: t["Code"] for t in tvs}
+    children = defaultdict(list)
+    for t in tvs:
+        if t["AbstractTableID"] in code_by_tid:
+            children[t["AbstractTableID"]].append({"code": t["Code"], "name": clean(t["Name"])})
+    out = []
+    for t in tvs:
+        t["modules"] = by_vid.get(t["TableVID"], [])
+        t["parent"] = code_by_tid.get(t["AbstractTableID"])
+        t["children"] = sorted(children.get(t["TableID"], []), key=lambda c: c["code"])
+        if codes is not None:
+            keep = t["Code"] in codes
+        else:
+            keep = any(m["framework"] in frameworks for m in t["modules"])
+        if keep:
+            out.append(t)
+    return sorted(out, key=lambda t: t["Code"])
 
-    datapoints = build_datapoints(con, [c["VariableVID"] for c in cells if c["VariableVID"] is not None], rel)
-    rules, rules_by_cell = build_rules(con, vid, rel)
 
-    code_of = {h["HeaderID"]: h["Code"] for h in headers}
-    cell_out = {}
-    for c in cells:
-        key = "|".join(code_of.get(h, "") if h is not None else "" for h in (c["RowID"], c["ColumnID"], c["SheetID"]))
-        dp = datapoints.get(c["VariableVID"])
-        cell_out[key] = {
-            "id": c["CellID"],
-            "void": flag(c["IsVoid"]),
-            "excluded": flag(c["IsExcluded"]),
-            "nullable": flag(c["IsNullable"]),
-            "sign": c["Sign"],
-            "dp": dp,
-            "rules": sorted(rules_by_cell.get(c["CellID"], [])),
-        }
+# --------------------------------------------------------------------------- dictionary
 
-    return {
-        "code": tv["Code"],
-        "name": tv["Name"],
-        "description": tv["Description"],
-        "flags": {k: flag(tv[k]) for k in ("IsAbstract", "HasOpenColumns", "HasOpenRows", "HasOpenSheets", "IsNormalised", "IsFlat")},
-        "modules": modules,
-        "axes": build_axes(headers),
-        "cells": cell_out,
-        "rules": rules,
-    }
+def build_dictionary(con, lk: Lookups, rel: int, usage, out: Path, frameworks_of: dict[str, list[str]], names: dict[str, str]) -> dict:
+    """usage[kind][code] = {"templates": {tcode: [[cellkey, member|None], ...]}, "members": Counter, "pid": int}"""
+    descr = {"members": {}, "dims": {}, "metrics": {}, "domains": {}}
+    item_desc = {r["ItemID"]: r["d"] for r in rows(con, "SELECT ItemID, trim(Description) AS d FROM Item WHERE nullif(trim(Description), '') IS NOT NULL")}
+    domains = {r["Code"]: r for r in rows(con, "SELECT CategoryID, Code, trim(Name) AS Name, trim(Description) AS Description FROM Category")}
+    for c, d in domains.items():
+        if d["Description"]:
+            descr["domains"][c] = d["Description"]
 
+    def usage_list(u) -> list[dict]:
+        return sorted(({
+            "template": t, "name": names.get(t), "frameworks": frameworks_of.get(t, []), "count": len(cells),
+            "cells": cells[:MAX_CELLS_PER_TEMPLATE_IN_DICT],
+        } for t, cells in u["templates"].items()), key=lambda x: x["template"])
+
+    dim_index = []
+    for code, u in sorted(usage["dim"].items()):
+        pid = u["pid"]
+        label = lk.prop(pid)[1]
+        dom_code = lk.props.get(pid, {}).get("domain")
+        dom = domains.get(dom_code)
+        mem_rows = rows(con, """
+            SELECT ic.ItemID FROM ItemCategory ic
+            WHERE ic.CategoryID = ? AND valid_in(ic.StartReleaseID, ic.EndReleaseID, ?)
+        """, [dom["CategoryID"], rel]) if dom else []
+        all_members = {lk.member(r["ItemID"])[0]: r["ItemID"] for r in mem_rows}
+        for mcode in u["members"]:  # members used but not (any more) in the domain list
+            all_members.setdefault(mcode, None)
+        member_list = []
+        for mcode, iid in all_members.items():
+            label_m = lk.member(iid)[1] if iid else None
+            if iid and iid in item_desc:
+                descr["members"][mcode] = item_desc[iid]
+            member_list.append({"code": mcode, "label": label_m, "used": u["members"].get(mcode, 0)})
+        member_list.sort(key=lambda m: (-m["used"], m["label"] or ""))
+        if pid in item_desc:
+            descr["dims"][code] = item_desc[pid]
+        n_cells = sum(len(c) for c in u["templates"].values())
+        write_json(out / "dim" / f"{code}.json", {
+            "code": code, "label": label, "description": item_desc.get(pid),
+            "domain": {"code": dom_code, "label": dom["Name"] if dom else None, "description": dom["Description"] if dom else None},
+            "members": member_list, "usage": usage_list(u),
+        })
+        fws = sorted({f for t in u["templates"] for f in frameworks_of.get(t, [])})
+        dim_index.append({"code": code, "label": label, "domain": dom_code, "domainLabel": dom["Name"] if dom else None,
+                          "domainSize": len(all_members), "usedMembers": len(u["members"]),
+                          "templates": len(u["templates"]), "cells": n_cells, "frameworks": fws})
+    write_json(out / "dimensions.json", dim_index)
+
+    met_index = []
+    for code, u in sorted(usage["metric"].items()):
+        pid = u["pid"]
+        p = lk.props.get(pid, {})
+        if pid in item_desc:
+            descr["metrics"][code] = item_desc[pid]
+        write_json(out / "metric" / f"{code}.json", {
+            "code": code, "label": lk.prop(pid)[1], "description": item_desc.get(pid),
+            "datatype": p.get("datatype"), "period": p.get("period"), "usage": usage_list(u),
+        })
+        met_index.append({"code": code, "label": lk.prop(pid)[1], "datatype": p.get("datatype"), "period": p.get("period"),
+                          "templates": len(u["templates"]), "cells": sum(len(c) for c in u["templates"].values()),
+                          "frameworks": sorted({f for t in u["templates"] for f in frameworks_of.get(t, [])})})
+    write_json(out / "metrics.json", met_index)
+    write_json(out / "descriptions.json", descr)
+    return {"dimensions": len(dim_index), "metrics": len(met_index)}
+
+
+# --------------------------------------------------------------------------- main
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("parquet_dir", type=Path)
     ap.add_argument("out_dir", type=Path)
-    ap.add_argument("--tables", nargs="+", default=["F_01.01"])
+    ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"])
+    ap.add_argument("--tables", nargs="+", help="only these templates (overrides --frameworks)")
     args = ap.parse_args()
 
     con = connect(args.parquet_dir)
-    # Header labels per table version. Labels that repeat on the same axis ("Derivatives"
-    # under several parents) get their parent's label as a qualifier.
-    con.execute("""
-        CREATE TEMP TABLE header_labels AS
-        WITH h AS (
-            SELECT tvh.TableVID, tvh.HeaderID, tvh.ParentHeaderID, hd.Direction, trim(hv.Label) AS Label
-            FROM TableVersionHeader tvh JOIN HeaderVersion hv USING (HeaderVID) JOIN Header hd ON hd.HeaderID = tvh.HeaderID
-        )
-        SELECT h.TableVID, h.HeaderID, h.Direction,
-               CASE WHEN count(*) OVER (PARTITION BY h.TableVID, h.Direction, h.Label) > 1 AND p.Label IS NOT NULL
-                    THEN p.Label || ' › ' || h.Label ELSE h.Label END AS Label
-        FROM h LEFT JOIN h p ON p.TableVID = h.TableVID AND p.HeaderID = h.ParentHeaderID
-    """)
+    prepare_rule_tables(con)
     release = rows(con, "SELECT ReleaseID, Code, Date, Status FROM Release WHERE IsCurrent <> 0")[0]
     rel, rel_code = release["ReleaseID"], release["Code"]
     out = args.out_dir / rel_code
-    (out / "templates").mkdir(parents=True, exist_ok=True)
+    lk = Lookups(con, rel)
+    builder = TemplateBuilder(con, lk, rel)
 
-    index = []
-    for code in args.tables:
-        t = build_template(con, code, rel)
-        if t is None:
-            print(f"{code}: not found in release {rel_code}", file=sys.stderr)
-            continue
-        (out / "templates" / f"{code}.json").write_text(json.dumps(t, ensure_ascii=False, separators=(",", ":")))
+    templates = list_templates(con, rel, args.frameworks, args.tables)
+    usage = {"dim": defaultdict(lambda: {"templates": defaultdict(list), "members": Counter(), "pid": None}),
+             "metric": defaultdict(lambda: {"templates": defaultdict(list), "members": Counter(), "pid": None})}
+    pid_of = {}  # code -> PropertyID
+    for pid in lk.props:
+        pid_of.setdefault(lk.prop(pid)[0], pid)
+
+    # navigation is limited to the selected frameworks (a template can also sit in modules of others)
+    fw_sel = None if args.tables else args.frameworks
+    in_scope = (lambda m: m["framework"] in fw_sel) if fw_sel else (lambda m: True)
+    index, frameworks_of, names = [], {}, {}
+    for n, tv in enumerate(templates, 1):
+        t = builder.build(tv)
+        write_json(out / "templates" / f"{t['code']}.json", t)
+        fws = [f for f in (fw_sel or sorted({m["framework"] for m in t["modules"]})) if any(m["framework"] == f for m in t["modules"])]
+        frameworks_of[t["code"]], names[t["code"]] = fws, t["name"]
+        for key, cell in t["cells"].items():
+            dp = cell["dp"]
+            if not dp:
+                continue
+            if dp["m"]:
+                u = usage["metric"][dp["m"]]
+                u["pid"] = pid_of.get(dp["m"])
+                u["templates"][t["code"]].append([key, None])
+            for dcode, mcode, _src in dp["d"]:
+                u = usage["dim"][dcode]
+                u["pid"] = pid_of.get(dcode)
+                u["templates"][t["code"]].append([key, mcode])
+                u["members"][mcode] += 1
+        index.append({
+            "code": t["code"], "name": t["name"], "frameworks": fws, "modules": sorted({m["module"] for m in t["modules"] if in_scope(m)}),
+            "parent": t["parent"], "abstract": t["flags"]["IsAbstract"],
+            "open": [a for a, k in (("rows", "HasOpenRows"), ("cols", "HasOpenColumns"), ("sheets", "HasOpenSheets")) if t["flags"][k]],
+            "cells": len(t["cells"]), "rules": len(t["rules"]),
+        })
         incomplete = sum(not r["complete"] for r in t["rules"])
-        print(f"{code}: {len(t['cells'])} cells, {len(t['rules'])} rules ({incomplete} without full text)")
-        index.append({"code": t["code"], "name": t["name"],
-                      "frameworks": sorted({m["framework"] for m in t["modules"]}),
-                      "modules": sorted({m["module"] for m in t["modules"]})})
+        print(f"[{n}/{len(templates)}] {t['code']}: {len(t['cells'])} cells, {len(t['rules'])} rules"
+              + (f" ({incomplete} without full text)" if incomplete else ""), flush=True)
 
-    (out / "index.json").write_text(json.dumps(
-        {"release": rel_code, "date": release["Date"], "status": release["Status"], "templates": index},
-        ensure_ascii=False, indent=1))
+    # drop helper entries without a resolvable property (should not happen)
+    for kind in usage:
+        for code in [c for c, u in usage[kind].items() if u["pid"] is None]:
+            print(f"warning: no property for {kind} {code}", file=sys.stderr)
+            del usage[kind][code]
+    stats = build_dictionary(con, lk, rel, usage, out / "dictionary", frameworks_of, names)
+
+    modules = {}
+    for tv in templates:
+        for m in tv["modules"]:
+            if in_scope(m):
+                modules[m["module"]] = {k: m[k] for k in ("framework", "framework_name", "module", "module_name", "version", "from", "to")}
+    present = {m["framework"] for m in modules.values()}
+    fw_order = [f for f in fw_sel if f in present] if fw_sel else sorted(present)
+    write_json(out / "index.json", {
+        "release": rel_code, "date": release["Date"], "status": release["Status"],
+        "frameworks": fw_order,
+        "modules": sorted(modules.values(), key=lambda m: (fw_order.index(m["framework"]), m["module"])),
+        "templates": index, **stats,
+    }, pretty=True)
     releases = sorted(p.name for p in args.out_dir.iterdir() if (p / "index.json").exists())
-    (args.out_dir / "releases.json").write_text(json.dumps({"current": rel_code, "releases": releases}))
+    write_json(args.out_dir / "releases.json", {"current": rel_code, "releases": releases})
+    print(f"{len(index)} templates, {stats['dimensions']} dimensions, {stats['metrics']} metrics")
     return 0
 
 

@@ -8,7 +8,9 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![F 01.01 mit Zellen-Panel](docs/screenshot-f0101.png)
 
-Stand: Pilot mit F 01.01 (FINREP), C 01.00 (COREP) und F 32.01 (Asset Encumbrance), Release 4.2.
+![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
+
+Stand: alle 342 FINREP- und COREP-Bögen aus Release 4.2, mit Erklärseite zum Datenmodell sowie Verzeichnis der Dimensionen und Metriken.
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)
@@ -18,7 +20,8 @@ Stand: Pilot mit F 01.01 (FINREP), C 01.00 (COREP) und F 32.01 (Asset Encumbranc
 | Pfad | Zweck |
 |---|---|
 | `pipeline/export_mdb.py` | `.accdb` → Parquet (mdbtools + DuckDB) |
-| `pipeline/build_site.py` | Parquet → JSON je Bogen (Layout, Datenpunkte, Regeln) |
+| `pipeline/build_site.py` | Parquet → JSON je Bogen (Layout, Datenpunkte mit Herkunft) und Verzeichnis |
+| `pipeline/build_rules.py` | Regeln eines Bogens sammeln, zusammenfassen, Klartext erzeugen |
 | `pipeline/rule_text.py` | Regelbaum (`OperationNode`) → deutscher Klartext |
 | `pipeline/ci_build.py` | Download → Export → Build für alle Releases aus `config/dpm.json` |
 | `pipeline/dpm_sql.py` | Ad-hoc-SQL auf einem Export, Beispiele in [docs/explore.sql](docs/explore.sql) |
@@ -38,5 +41,5 @@ Tests: `python -m unittest discover -s tests`
 
 ## Neues Release oder weitere Bögen
 
-`config/dpm.json` ergänzen (Download-URL von der EBA-Seite bzw. Template-Code wie `F_05.01`).
+`config/dpm.json` ergänzen: neue Release-URL von der EBA-Seite oder weitere Rahmenwerke (z. B. `"AE"`).
 Der Workflow baut bei jedem Push auf `main` neu.
