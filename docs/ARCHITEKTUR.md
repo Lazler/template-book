@@ -37,18 +37,26 @@ Fallstricke, die das Skript bereits behandelt:
 | `-b strip` leert auch GUIDs (`RowGUID`) | `-b raw`; `hex` nur bei echten OLE-Spalten |
 | `Numeric (19, 0)` im DDL | Regex akzeptiert Präzision/Skala |
 
-### Stufe 2 – Build (nächster Schritt)
+### Stufe 2 – Build (`pipeline/build_site.py`, Pilot fertig)
 
 Python + DuckDB erzeugen aus den Parquet-Dateien **kleine, vorverdaute JSON-Dateien**:
 
 ```
-site/data/4.2/
-  index.json                    Frameworks → Module → Templates (Navigation)
-  templates/F_01.01.json        Layout: Achsen (X/Y/Z) als Bäume, Zellen-Raster, Zell-Flags
-  datapoints/F_01.01.json       je Zelle: Variable, Metrik, Dimension=Member (Code + Label), Datentyp
-  rules/F_01.01.json            Regeln, die Zellen dieses Bogens berühren: Code, Severity, Ausdruck, Klartext, Baum
-  dictionary/…                  Dimensionen / Domänen / Member (gemeinsam genutzt)
+web/public/data/
+  releases.json                 vorhandene Releases, aktuelles Release
+  4.2/index.json                gebaute Bögen dieses Releases
+  4.2/templates/F_01.01.json    Achsen (X/Y/Z mit Hierarchie), Zellen (Flags, Datenpunkt, Regel-Codes),
+                                Regeln (Klartext-Segmente, Hinweise, Vorbedingung, DPM-XL, Module/Severity)
 ```
+
+Im Pilot liegt alles eines Bogens in einer Datei (F 01.01: 270 KB, gzip ca. 25 KB). Wenn alle Bögen
+gebaut werden, lohnt es sich, Labels der referenzierten Zellen in ein gemeinsames Wörterbuch auszulagern.
+
+Klartext der Regeln (`pipeline/rule_text.py`): Der Regelbaum wird in Segmente übersetzt – Text,
+Zellbezüge (als klickbare Chips), Member, Werte. Ein Blatt mit mehreren Zellen ist entweder ein
+Summenbereich („Summe aus A, B und C“) oder die Regel gilt je Zeile/Spalte („Für jede Zeile r0010,
+… gilt: …“). Unbekannte Operatoren führen nicht zum Fehler; die Regel wird als „ohne Klartext“
+markiert und das Frontend zeigt DPM-XL. Doppelte Formeln unter zwei Codes werden zusammengefasst.
 
 Warum JSON statt DuckDB-WASM im Browser?
 
@@ -56,20 +64,21 @@ Warum JSON statt DuckDB-WASM im Browser?
 * Die Logik (Hierarchien auflösen, Regeln in Klartext übersetzen) liegt einmal in Python und ist testbar.
 * DuckDB-WASM bleibt eine Option für eine spätere „Power-User“-Ansicht (Ad-hoc-SQL, Release-Diffs), die die Parquet-Dateien direkt lädt.
 
-### Stufe 3 – Frontend
+### Stufe 3 – Frontend (`web/`, Pilot fertig)
 
-Statische Single-Page-App (Vorschlag: Vite + TypeScript, bewusst ohne schweres Framework; Svelte wäre die Alternative).
+Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 
 * **Template-Ansicht**: Spaltenköpfe (X-Achse, ggf. mehrstufig), Zeilenbeschriftungen mit Einrückung nach Hierarchie, Codes `r0010` / `c0010` wie in den EBA-Templates, graue Zellen für `IsVoid`/`IsExcluded`, Z-Achse als Reiter.
 * **Zellen-Panel**: Datenpunkt (Metrik + Dimensionen mit Code und Bezeichnung), Datentyp, Periode, Vorzeichen, Module; darunter die Regeln mit Severity, Klartext und Original-DPM-XL.
 * **Deep Links**: `#/4.2/F_01.01/r0020/c0010` → teilbar in Tickets und Mails.
 * Später: Release-Umschalter und Diff-Ansicht, Suche über Datenpunkte/Regeln, Instructions-Panel.
 
-### GitHub Actions
+### GitHub Actions (`.github/workflows/pages.yml`)
 
-* `workflow_dispatch` mit Parameter „DPM-URL + Release-Code“ (die EBA veröffentlicht keine stabile API; ein automatischer Crawler der Release-Seiten ist möglich, aber fragil – zuerst manuell auslösen).
-* Job 1: Download → `export_mdb.py` → Parquet als Asset an ein GitHub Release `dpm-<code>` hängen (die `.accdb` selbst nie ins Repo).
-* Job 2: Build JSON für alle verfügbaren Releases → Frontend bauen → `actions/deploy-pages`.
+* Releases und Bögen stehen in `config/dpm.json` (Release-Code + Download-URL). Ein neues Release ist ein
+  Pull Request mit einer neuen Zeile; die EBA hat keine stabile API, ein Crawler der Release-Seiten wäre fragil.
+* Ablauf: Unit-Tests → `ci_build.py` (Download → Export → Build, Parquet per `actions/cache`) → Frontend-Build → `deploy-pages`.
+* Die `.accdb` kommt nie ins Repo. Später: Parquet zusätzlich als Asset an ein GitHub Release hängen.
 * Größe: GitHub Pages erlaubt 1 GB pro Site; bei ~1 000 Templates und mehreren Releases ist das mit JSON (gzip) unkritisch.
 
 ## Erkenntnisse zum DPM-2.0-Schema (Release 4.2)
@@ -124,7 +133,12 @@ Mengen im Release 4.2: ca. 2 400 Tabellenversionen, 394 000 Zellversionen, 8 500
 Auffälligkeiten, die das Frontend berücksichtigen muss:
 
 * Dieselbe Formel kann unter zwei Codes vorkommen (`v0763_m` und `v89798_h`) → gruppieren, beide Codes zeigen.
-* `Severity` ist uneinheitlich geschrieben (`Error`, `error`, `warning`) → normalisieren.
+* `Severity` ist uneinheitlich geschrieben (`Error`, `error`, `warning`) → normalisiert.
+* Viele Regeln (z. B. alle Vorzeichenregeln `*_s`) haben in 4.2 kein aktives Modul (`OperationScope`) → als
+  „inaktiv“ markiert und im Frontend eingeklappt.
+* Zeilen-Labels wiederholen sich („Derivatives“ unter mehreren Oberposten) → mit Oberposten qualifiziert.
+* Hierarchien mit Summe unten (F 01.01: „Total assets“ ist Elternknoten aller Zeilen) → Einrückung korrigiert.
+* Abstrakte Bögen wie F 18.00 bestehen aus Unterbögen (`AbstractTableID`) → noch nicht unterstützt.
 * Eine Regel kann in mehreren Modulen mit unterschiedlicher Severity gelten → Severity pro Modul anzeigen.
 * Preconditions (`PreconditionOperationVID`) gehören zur Regel dazu („gilt nur, wenn …“).
 
@@ -140,8 +154,9 @@ Auffälligkeiten, die das Frontend berücksichtigen muss:
 ```bash
 sudo apt-get install mdbtools
 pip install -r requirements.txt
-python pipeline/export_mdb.py "DPM2 Database_v 4_2_20251125.accdb" data/parquet/4.2
+python pipeline/ci_build.py                                  # Download, Export, JSON
 python pipeline/dpm_sql.py data/parquet/4.2 < docs/explore.sql
+cd web && npm install && npm run dev
 ```
 
 Quelle Release 4.2: `DPM2 Database_v 4_2_20251125.zip` auf der EBA-Seite „Reporting framework 4.1/4.2“.

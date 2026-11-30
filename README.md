@@ -4,15 +4,39 @@ All EBA reporting templates as one usable book. Source is the EBA DPM 2.0 databa
 
 Die öffentliche DPM-2.0-Datenbank der EBA (MS Access) wird nach Parquet exportiert, mit DuckDB
 aufbereitet und als statische Website (GitHub Pages) angezeigt: jeder Meldebogen als Tabelle,
-Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln.
+Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Klartext.
+
+![F 01.01 mit Zellen-Panel](docs/screenshot-f0101.png)
+
+Stand: Pilot mit F 01.01 (FINREP), C 01.00 (COREP) und F 32.01 (Asset Encumbrance), Release 4.2.
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
-* Export: `pipeline/export_mdb.py` (mdbtools → Parquet)
-* Abfragen: `pipeline/dpm_sql.py` und [docs/explore.sql](docs/explore.sql)
+* Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)
+
+## Aufbau
+
+| Pfad | Zweck |
+|---|---|
+| `pipeline/export_mdb.py` | `.accdb` → Parquet (mdbtools + DuckDB) |
+| `pipeline/build_site.py` | Parquet → JSON je Bogen (Layout, Datenpunkte, Regeln) |
+| `pipeline/rule_text.py` | Regelbaum (`OperationNode`) → deutscher Klartext |
+| `pipeline/ci_build.py` | Download → Export → Build für alle Releases aus `config/dpm.json` |
+| `pipeline/dpm_sql.py` | Ad-hoc-SQL auf einem Export, Beispiele in [docs/explore.sql](docs/explore.sql) |
+| `web/` | Frontend (Vite + TypeScript, ohne Framework) |
+| `.github/workflows/pages.yml` | Build und Deployment nach GitHub Pages |
+
+## Lokal starten
 
 ```bash
 sudo apt-get install mdbtools
 pip install -r requirements.txt
-python pipeline/export_mdb.py "DPM2 Database_v 4_2_20251125.accdb" data/parquet/4.2
-python pipeline/dpm_sql.py data/parquet/4.2 < docs/explore.sql
+python pipeline/ci_build.py          # lädt die DPM-Datenbank, schreibt web/public/data
+cd web && npm install && npm run dev
 ```
+
+Tests: `python -m unittest discover -s tests`
+
+## Neues Release oder weitere Bögen
+
+`config/dpm.json` ergänzen (Download-URL von der EBA-Seite bzw. Template-Code wie `F_05.01`).
+Der Workflow baut bei jedem Push auf `main` neu.

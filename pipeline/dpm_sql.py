@@ -48,7 +48,7 @@ def main() -> int:
     sql = args.command if args.command is not None else ("" if sys.stdin.isatty() else sys.stdin.read())
     for stmt in con.extract_statements(sql):
         rel = con.sql(stmt.query)
-        if rel is not None:
+        if rel is not None and stmt.type == duckdb.StatementType.SELECT:
             rel.show(max_width=250, max_rows=args.max_rows)
     return 0
 
