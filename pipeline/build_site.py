@@ -13,6 +13,9 @@ Writes under <out>/<release>/
     dictionary/dim/<code>.json    one dimension: domain, members, cells that use it
     dictionary/metric/<code>.json one metric: cells that use it
     dictionary/descriptions.json  EBA descriptions of members, dimensions, metrics and domains
+    dictionary/hier/<domain>.json hierarchies and subsets (subcategories) of a domain
+    rules.json                    every rule: code, type, severity, modules, templates, one-line text (de/en)
+    dp/<NN>.json                  data points sharded by id % 100: metric, dimensions, cells, rules
 and <out>/releases.json (all releases found in <out>).
 """
 from __future__ import annotations
@@ -259,6 +262,42 @@ def list_templates(con, rel: int, frameworks: list[str] | None, codes: list[str]
 
 # --------------------------------------------------------------------------- dictionary
 
+MAX_HIERARCHIES_PER_DOMAIN = 80
+MAX_ITEMS_PER_HIERARCHY = 400
+
+
+def domain_hierarchies(con, lk: Lookups, category_id: int, rel: int) -> list[dict]:
+    """Subcategories of a domain valid in the release: hierarchies (items with parents, +/- and =) and flat subsets."""
+    items = rows(con, """
+        SELECT sc.Code AS sc_code, trim(sc.Name) AS sc_name, trim(sc.Description) AS sc_desc, scv.SubCategoryVID AS vid,
+               sci.ItemID, sci.ParentItemID, sci."Order" AS ord, trim(sci.Label) AS label, a.Symbol AS op, o.Symbol AS cmp
+        FROM SubCategory sc
+        JOIN SubCategoryVersion scv USING (SubCategoryID)
+        JOIN SubCategoryItem sci USING (SubCategoryVID)
+        LEFT JOIN Operator a ON a.OperatorID = sci.ArithmeticOperatorID
+        LEFT JOIN Operator o ON o.OperatorID = sci.ComparisonOperatorID
+        WHERE sc.CategoryID = ? AND valid_in(scv.StartReleaseID, scv.EndReleaseID, ?)
+        ORDER BY scv.SubCategoryVID, sci."Order"
+    """, [category_id, rel])
+    by_vid: dict[int, dict] = {}
+    for r in items:
+        hcur = by_vid.setdefault(r["vid"], {"code": r["sc_code"], "name": r["sc_name"], "description": r["sc_desc"], "items": []})
+        if len(hcur["items"]) >= MAX_ITEMS_PER_HIERARCHY:
+            continue
+        code, label = lk.member(r["ItemID"])
+        hcur["items"].append({
+            "code": code, "label": r["label"] or label,
+            "parent": lk.member(r["ParentItemID"])[0] if r["ParentItemID"] else None,
+            "op": r["op"], "cmp": r["cmp"],
+        })
+    out = list(by_vid.values())
+    for hcur in out:
+        hcur["tree"] = any(i["parent"] for i in hcur["items"])
+    # real hierarchies first, larger ones first
+    out.sort(key=lambda x: (not x["tree"], -len(x["items"]), x["code"] or ""))
+    return out[:MAX_HIERARCHIES_PER_DOMAIN]
+
+
 def build_dictionary(con, lk: Lookups, rel: int, usage, out: Path, frameworks_of: dict[str, list[str]], names: dict[str, str]) -> dict:
     """usage[kind][code] = {"templates": {tcode: [[cellkey, member|None], ...]}, "members": Counter, "pid": int}"""
     descr = {"members": {}, "dims": {}, "metrics": {}, "domains": {}}
@@ -275,6 +314,7 @@ def build_dictionary(con, lk: Lookups, rel: int, usage, out: Path, frameworks_of
         } for t, cells in u["templates"].items()), key=lambda x: x["template"])
 
     dim_index = []
+    hier_cache: dict[int, list] = {}
     for code, u in sorted(usage["dim"].items()):
         pid = u["pid"]
         label = lk.prop(pid)[1]
@@ -297,10 +337,14 @@ def build_dictionary(con, lk: Lookups, rel: int, usage, out: Path, frameworks_of
         if pid in item_desc:
             descr["dims"][code] = item_desc[pid]
         n_cells = sum(len(c) for c in u["templates"].values())
+        if dom and dom["CategoryID"] not in hier_cache:  # once per domain: dictionary/hier/<domain>.json
+            hier_cache[dom["CategoryID"]] = domain_hierarchies(con, lk, dom["CategoryID"], rel)
+            write_json(out / "hier" / f"{dom_code}.json", hier_cache[dom["CategoryID"]])
         write_json(out / "dim" / f"{code}.json", {
             "code": code, "label": label, "description": item_desc.get(pid),
             "domain": {"code": dom_code, "label": dom["Name"] if dom else None, "description": dom["Description"] if dom else None},
             "members": member_list, "usage": usage_list(u),
+            "hierarchies": len(hier_cache.get(dom["CategoryID"], [])) if dom else 0,
         })
         fws = sorted({f for t in u["templates"] for f in frameworks_of.get(t, [])})
         dim_index.append({"code": code, "label": label, "domain": dom_code, "domainLabel": dom["Name"] if dom else None,
@@ -324,6 +368,37 @@ def build_dictionary(con, lk: Lookups, rel: int, usage, out: Path, frameworks_of
     write_json(out / "metrics.json", met_index)
     write_json(out / "descriptions.json", descr)
     return {"dimensions": len(dim_index), "metrics": len(met_index)}
+
+
+# --------------------------------------------------------------------------- rule index and data points
+
+AXIS_WORD = {"de": {"row": "Zeile", "col": "Spalte", "sheet": "Blatt"}, "en": {"row": "row", "col": "column", "sheet": "sheet"}}
+DP_SHARDS = 100
+
+
+def plain_text(segs: list, lang: str, limit: int = 220) -> str:
+    """One-line text of a rule (for lists); the full segments stay in the template files."""
+    parts = []
+    for s in segs:
+        if isinstance(s, str):
+            parts.append(s)
+        elif s["t"] == "ref":
+            parts.append(s.get("label") or ", ".join(x for x in (s["table"].replace("_", " "), s.get("row") and "r" + s["row"], s.get("col") and "c" + s["col"]) if x))
+        elif s["t"] in ("item", "dim"):
+            parts.append(s.get("label") or s.get("code") or "")
+        elif s["t"] == "val":
+            parts.append(s["v"])
+        elif s["t"] == "iter":
+            codes = s["codes"]
+            prefix = {"row": "r", "col": "c", "sheet": "s"}[s["axis"]]
+            parts.append(f"{AXIS_WORD[lang][s['axis']]} " + ", ".join(prefix + c for c in codes[:3]) + (" …" if len(codes) > 3 else ""))
+    text = " ".join("".join(parts).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def rule_tables(rule: dict) -> list[str]:
+    segs = rule["text"]["de"] if isinstance(rule["text"], dict) else rule["text"]
+    return sorted({s["table"] for s in segs if isinstance(s, dict) and s.get("t") == "ref" and s.get("table")})
 
 
 # --------------------------------------------------------------------------- main
@@ -365,6 +440,9 @@ def main() -> int:
     s_headers: list = []
     s_members: dict[str, list] = {}
     s_rules: dict[str, set] = defaultdict(set)
+    rules_idx: dict[str, dict] = {}
+    dps: dict[int, dict] = {}
+    labels = {"dims": {}, "members": {}, "metrics": {}}
     for n, tv in enumerate(templates, 1):
         t = builder.build(tv)
         write_json(out / "templates" / f"{t['code']}.json", t)
@@ -375,6 +453,23 @@ def main() -> int:
         for r in t["rules"]:
             for code in [r["code"], *r["aliases"]]:
                 s_rules[code].add(t["code"])
+            if r["code"] not in rules_idx:
+                rules_idx[r["code"]] = {
+                    "code": r["code"], "aliases": r["aliases"], "type": r["type"], "source": r["source"],
+                    "severity": r["severity"], "active": r["active"],
+                    "modules": sorted({sc["module"] for sc in r["scopes"]}),
+                    "tables": rule_tables(r),
+                    "plain": {lang: plain_text(r["text"][lang], lang) for lang in r["text"]},
+                }
+        for kind in ("dims", "members", "metrics"):
+            labels[kind].update(t["dict"][kind])
+        for key, cell in t["cells"].items():
+            dp = cell["dp"]
+            if not dp:
+                continue
+            e = dps.setdefault(dp["v"], {"m": dp["m"], "d": [[d, m] for d, m, _ in dp["d"]], "cells": [], "rules": set()})
+            e["cells"].append([t["code"], key])
+            e["rules"].update(cell["rules"])
         for cell in t["cells"].values():
             for dcode, mcode, _src in (cell["dp"] or {}).get("d", []):
                 if mcode not in s_members:
@@ -410,6 +505,22 @@ def main() -> int:
             print(f"warning: no property for {kind} {code}", file=sys.stderr)
             del usage[kind][code]
     stats = build_dictionary(con, lk, rel, usage, out / "dictionary", frameworks_of, names)
+    # rules.json: every rule of the built templates, without the full text (that stays in the template files)
+    write_json(out / "rules.json", sorted(rules_idx.values(), key=lambda r: r["code"]))
+    # data points, sharded by id: metric, dimensions, all cells and the rules that check them
+    shards: dict[int, dict] = defaultdict(lambda: {"dict": {"dims": {}, "members": {}, "metrics": {}}, "dps": {}})
+    for v, e in dps.items():
+        sh = shards[v % DP_SHARDS]
+        sh["dps"][str(v)] = {"m": e["m"], "d": e["d"], "cells": e["cells"], "rules": sorted(e["rules"])}
+        if e["m"]:
+            sh["dict"]["metrics"][e["m"]] = labels["metrics"].get(e["m"])
+        for d, m in e["d"]:
+            sh["dict"]["dims"][d] = labels["dims"].get(d)
+            sh["dict"]["members"][m] = labels["members"].get(m)
+    for i, sh in shards.items():
+        write_json(out / "dp" / f"{i:02d}.json", sh)
+    stats["rules"] = len(rules_idx)
+    stats["datapoints"] = len(dps)
     write_json(out / "search.json", {
         "h": s_headers,
         "m": sorted(s_members.values()),

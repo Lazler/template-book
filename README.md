@@ -12,7 +12,7 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
 
-Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K), Tastaturbedienung (?) und Oberfläche auf Deutsch und Englisch.
+Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K), Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, Release-Vergleich, Regel-Explorer, Datenpunkt-Seiten und Hierarchien.
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)
@@ -25,6 +25,7 @@ Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite 
 | `pipeline/build_site.py` | Parquet → JSON je Bogen (Layout, Datenpunkte mit Herkunft) und Verzeichnis |
 | `pipeline/build_rules.py` | Regeln eines Bogens sammeln, zusammenfassen, Klartext erzeugen |
 | `pipeline/rule_text.py` | Regelbaum (`OperationNode`) → deutscher Klartext |
+| `pipeline/build_diff.py` | Vergleich aufeinanderfolgender Releases (Zellen, Beschriftungen, Regeln) |
 | `pipeline/ci_build.py` | Download → Export → Build für alle Releases aus `config/dpm.json` |
 | `pipeline/dpm_sql.py` | Ad-hoc-SQL auf einem Export, Beispiele in [docs/explore.sql](docs/explore.sql) |
 | `web/` | Frontend (Vite + TypeScript, ohne Framework) |

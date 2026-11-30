@@ -1,9 +1,9 @@
-import { href, loadDescriptions, loadTemplate, tcode, type Route } from "../data";
+import { href, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type Route } from "../data";
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
 import { copy, panelCollapsed, setPanelCollapsed } from "../prefs";
 import { openRule, refCode, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
-import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template } from "../types";
+import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
 
 const AXIS_OF: Record<string, keyof Template["axes"]> = { r: "Y", c: "X", s: "Z" };
 const key3 = (row?: string | null, col?: string | null, sheet?: string | null) => `${row ?? ""}|${col ?? ""}|${sheet ?? ""}`;
@@ -79,7 +79,7 @@ const dl = (items: [string, Node | string | null | undefined][]) =>
 
 // ---------------------------------------------------------------- the view
 
-type PanelTab = "dp" | "rules" | "info";
+type PanelTab = "dp" | "rules" | "info" | "changes";
 
 export class TemplateView {
   readonly el: HTMLElement;
@@ -94,8 +94,12 @@ export class TemplateView {
   private panelHost = h("div", { class: "panel-host" });
   private toolbarHost = h("div");
   private tabsHost = h("div");
+  /** release comparison (?vs=): loaded changes, and which release they belong to */
+  private changes: TemplateChanges | null = null;
+  private changesFor: string | null = null;
 
-  private constructor(readonly index: ReleaseIndex, readonly t: Template, readonly desc: Descriptions, route: Route, private go: (r: Route, replace?: boolean) => void) {
+  private constructor(readonly index: ReleaseIndex, readonly t: Template, readonly desc: Descriptions, route: Route,
+    private go: (r: Route, replace?: boolean) => void, readonly compare: string[]) {
     this.route = route;
     this.el = h("main", { class: `workspace${panelCollapsed() ? " panel-collapsed" : ""}` },
       h("section", { class: "sheet" }, this.head(), this.toolbarHost, this.tabsHost, this.t.flags.IsAbstract ? null : this.tableHost),
@@ -103,9 +107,42 @@ export class TemplateView {
     this.update(route);
   }
 
-  static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void): Promise<TemplateView> {
+  static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void, compare: string[] = []): Promise<TemplateView> {
     const [tpl, desc] = await Promise.all([loadTemplate(index.release, route.id!), loadDescriptions(index.release)]);
-    return new TemplateView(index, tpl, desc, route, go);
+    return new TemplateView(index, tpl, desc, route, go, compare);
+  }
+
+  /** Comparison release in effect (only releases a diff was built for). */
+  private vs(): string | null { return this.route.vs && this.compare.includes(this.route.vs) ? this.route.vs : null; }
+
+  /** Turn the comparison with the previous release on or off (key v). */
+  toggleCompare(): void {
+    const prev = this.compare[this.compare.length - 1];
+    if (!prev) return;
+    this.go(this.link({ vs: this.vs() ? undefined : prev, row: this.route.row, col: this.route.col, hdr: this.route.hdr }));
+  }
+
+  private async syncChanges(): Promise<void> {
+    const vs = this.vs();
+    if (vs === this.changesFor) return;
+    this.changesFor = vs;
+    this.changes = null;
+    if (vs) {
+      try { this.changes = await loadTemplateChanges(this.index.release, vs, this.t.code); } catch { this.changes = null; }
+      if (this.changesFor !== vs) return;  // superseded meanwhile
+    }
+    this.markChanges();
+    this.renderToolbar();
+    this.renderPanel();
+  }
+
+  /** Markers for new / redefined / (un)blocked cells and changed labels; independent of the source colors. */
+  private markChanges(): void {
+    this.tableHost.querySelectorAll(".chg-added, .chg-dp, .chg-void, .chg-unvoid, .chg-hdr").forEach((e) => e.classList.remove("chg-added", "chg-dp", "chg-void", "chg-unvoid", "chg-hdr"));
+    const ch = this.changes;
+    if (!ch || ch.status !== "changed") return;
+    for (const [key, c] of Object.entries(ch.cells ?? {})) this.cellEls.get(key)?.classList.add(`chg-${c.s}`);
+    for (const hd of ch.headers ?? []) if (hd.s !== "removed") this.tableHost.querySelector(`[data-hdr="${CSS.escape(hd.axis + hd.code)}"]`)?.classList.add("chg-hdr");
   }
 
   matches(r: Route): boolean { return r.page === "template" && r.release === this.index.release && r.id === this.t.code; }
@@ -127,10 +164,12 @@ export class TemplateView {
     if (route.rule) openRule(route.rule);
     if (!route.hdr && !cellKey && this.tab === "dp") this.tab = "info";
     if ((route.hdr || cellKey) && this.tab === "info") this.tab = "dp";
+    if (!this.vs() && this.tab === "changes") this.tab = cellKey || route.hdr ? "dp" : "info";
     this.markSelection();
     this.renderToolbar();
     this.renderPanel();
     if (cellKey) this.cellEls.get(cellKey)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    void this.syncChanges();
   }
 
   private sheet(): string {
@@ -139,7 +178,7 @@ export class TemplateView {
   }
 
   private link(over: Partial<Route>): Route {
-    return { release: this.index.release, page: "template", id: this.t.code, sheet: this.route.sheet, rule: this.route.rule, ...over };
+    return { release: this.index.release, page: "template", id: this.t.code, sheet: this.route.sheet, rule: this.route.rule, vs: this.route.vs, ...over };
   }
 
   // ------------------------------------------------------------ head, toolbar, tabs
@@ -186,8 +225,18 @@ export class TemplateView {
           h("span", {}, h("span", { class: "sw hl" }), t("t.l.hl")),
           h("span", {}, h("span", { class: "sw void" }), t("t.l.void")),
           this.t.axes.X.some((x) => x.key) ? h("span", {}, h("span", { class: "sw key" }), t("t.l.key")) : null,
+          this.vs() ? [
+            h("span", {}, h("span", { class: "sw chg-added" }), t("t.l.new")),
+            h("span", {}, h("span", { class: "sw chg-dp" }), t("t.l.dpchg")),
+            h("span", {}, h("span", { class: "sw chg-void" }), t("t.l.voidchg")),
+            h("span", {}, h("span", { class: "sw chg-hdr" }), t("t.l.hdrchg"))] : null,
           h("span", { class: "hint" }, t("t.l.hint"))),
         h("span", { style: "flex:1" }),
+        this.compare.length ? h("label", { class: "check" }, t("t.vs.label"), " ",
+          h("select", { "aria-label": t("t.vs.label"), title: `${t("t.vs.label")} (v)`,
+            onchange: (e: Event) => this.go(this.link({ vs: (e.target as HTMLSelectElement).value || undefined, row: this.route.row, col: this.route.col, hdr: this.route.hdr })) },
+            h("option", { value: "" }, t("t.vs.none")),
+            this.compare.map((c) => h("option", { value: c, selected: c === this.vs() }, t("t.vs", { r: c }))))) : null,
         h("button", { type: "button", class: "btn small", onclick: () => this.togglePanel(), "aria-pressed": String(!collapsed) }, collapsed ? t("t.panel.show") : t("t.panel.hide"), h("kbd", {}, "p")),
       ),
     );
@@ -449,13 +498,14 @@ export class TemplateView {
     } else {
       head = h("div", { class: "panel-head" }, h("div", { class: "titles" }, h("p", { class: "coord" }, tcode(tpl.code)), h("h2", {}, t("t.about"))), collapse);
       tabs = [["info", t("t.tab.info"), null], ["rules", t("t.tab.allrules"), tpl.rules.filter((r) => r.active).length]];
+      if (this.vs()) tabs.push(["changes", t("t.tab.changes"), null]);
       if (this.tab === "dp") this.tab = "info";
-      body = () => (this.tab === "rules" ? ruleList(tpl.rules, this.handlers()) : this.infoBody());
+      body = () => (this.tab === "rules" ? ruleList(tpl.rules, this.handlers()) : this.tab === "changes" ? this.changesBody() : this.infoBody());
     }
 
     const tabBar = tabs.length > 1 ? h("div", { class: "panel-tabs", role: "tablist" }, tabs.map(([id, label, n]) =>
       h("button", { type: "button", role: "tab", "aria-selected": String(this.tab === id), onclick: () => this.setTab(id) },
-        label, n !== null ? h("span", { class: "n" }, num(n)) : null, h("kbd", { style: "margin-left:.35rem" }, id === "rules" ? "r" : "d")))) : null;
+        label, n !== null ? h("span", { class: "n" }, num(n)) : null, id === "changes" ? null : h("kbd", { style: "margin-left:.35rem" }, id === "rules" ? "r" : "d")))) : null;
     const infoOnly = !route.hdr && !cell;
     this.panelHost.replaceChildren(h("aside", { class: `panel${infoOnly ? " info-only" : ""}`, "aria-label": t("t.details") }, head, tabBar, h("div", { class: "panel-body" }, body())));
   }
@@ -500,6 +550,7 @@ export class TemplateView {
     const sign = cell.sign ? t(`sign.${cell.sign}` as TKey) : null;
     const active = this.activeRules(cell.rules);
     return h("div", {},
+      this.cellChange(at),
       h("div", { class: "src-legend", "aria-hidden": "true" }, h("span", { class: "pill row" }, t("t.row")), h("span", { class: "pill col" }, t("t.col")),
         tpl.axes.Z.length ? h("span", { class: "pill sheet" }, t("t.sheet")) : null),
       this.section(t("t.metric"), null, [h("li", { class: "coord-row" },
@@ -520,10 +571,62 @@ export class TemplateView {
         [t("t.datatype"), metric?.datatype],
         [t("t.period"), period],
         [t("t.sign"), sign],
-        [t("t.dpid"), String(dp.v)],
+        [t("t.dpid"), h("a", { href: href({ release: index.release, page: "dp", id: String(dp.v) }), title: t("dpp.open") }, String(dp.v))],
         [t("t.rules"), cell.rules.length ? h("button", { type: "button", class: "ghost", onclick: () => this.setTab("rules") },
           t("t.rulesActive", { a: active }) + (active !== cell.rules.length ? t("t.rulesTotal", { n: cell.rules.length }) : "") + " →") : t("t.none")],
       ]),
+    );
+  }
+
+  /** "Compared with release X" note for the selected cell (only while a comparison is on). */
+  private cellChange(at: At): Node | null {
+    const vs = this.vs();
+    if (!vs || !this.changes) return null;
+    const ch = this.changes;
+    const c = ch.cells?.[key3(at.row, at.col, at.sheet)];
+    const dpLink = (v: number | null | undefined, rel: string) => (v ? h("a", { href: href({ release: rel, page: "dp", id: String(v) }) }, t("t.chg.dpLink", { v })) : "–");
+    let body: Node | string;
+    if (ch.status === "added") body = t("t.chg.new", { r: this.index.release });
+    else if (!c) body = t("t.chg.none");
+    else if (c.s === "added") body = t("t.chg.added", { r: this.index.release });
+    else if (c.s === "dp") {
+      body = h("span", {}, t("t.chg.dp", { a: String(c.from ?? "–"), b: String(c.to ?? "–") }), " ", dpLink(c.from, vs), " · ", dpLink(c.to, this.index.release));
+    } else body = t(c.s === "void" ? "t.chg.void" : "t.chg.unvoid");
+    return h("div", { class: `chg-note${c ? " on" : ""}` }, h("strong", {}, t("t.chg", { r: vs })), " ", body);
+  }
+
+  /** Template-level changes: removed cells, labels and rules compared with the chosen release. */
+  private changesBody(): Node {
+    const vs = this.vs()!;
+    const ch = this.changes;
+    if (!ch) return h("p", { class: "hint" }, t("loading"));
+    if (ch.status === "added") return h("p", {}, t("t.chg.new", { r: this.index.release }));
+    if (ch.status === "same") return h("p", {}, t("t.chg.nothing", { r: vs }));
+    const ruleLink = (code: string) => h("a", { class: "chip mono", href: href(this.link({ rule: code, row: this.route.row, col: this.route.col })) }, code);
+    const sec = (title: string, n: number, content: Node) => (n ? h("section", { class: "coord-section" }, h("h3", {}, title, h("span", { class: "n" }, num(n))), content) : null);
+    const r = ch.rules ?? { added: [], removed: [], changed: [], severity: [], activation: [] };
+    const hdrWord = (a: string) => t(a === "r" ? "t.row" : a === "c" ? "t.col" : "t.sheet");
+    return h("div", {},
+      sec(t("t.chg.removedCells"), ch.removedCells?.length ?? 0, h("ul", { class: "coord-list" }, (ch.removedCells ?? []).map((c) => {
+        const [rr, cc] = c.key.split("|");
+        return h("li", { class: "coord-row" }, h("div", { class: "coord-main" },
+          h("div", { class: "coord-line" }, h("span", { class: "coord-name mono" }, `r${rr || "*"} c${cc}`), h("span", {}, c.label)),
+          c.v ? h("div", { class: "coord-codes" }, h("a", { href: href({ release: vs, page: "dp", id: String(c.v) }) }, t("t.chg.dpLink", { v: c.v }))) : null));
+      }))),
+      sec(t("t.chg.headers"), ch.headers?.length ?? 0, h("ul", { class: "coord-list" }, (ch.headers ?? []).map((hd) => h("li", { class: "coord-row" }, h("div", { class: "coord-main" },
+        h("div", { class: "coord-line" }, h("span", { class: "coord-name" }, `${hdrWord(hd.axis)} ${hd.axis}${hd.code}`),
+          h("span", { class: "pill neutral" }, hd.s === "added" ? t("t.chg.hAdded") : hd.s === "removed" ? t("t.chg.hRemoved") : t("ch.s.changed"))),
+        hd.new ? h("div", {}, hd.new) : null,
+        hd.old && hd.s !== "added" ? h("div", { class: "coord-codes" }, t("t.chg.was", { x: hd.old })) : null))))),
+      sec(t("t.chg.rAdded"), r.added.length, h("div", { class: "chips" }, r.added.map(ruleLink))),
+      sec(t("t.chg.rChanged"), r.changed.length, h("ul", { class: "coord-list" }, r.changed.map((code) => h("li", { class: "coord-row" }, h("div", { class: "coord-main" },
+        ruleLink(code),
+        h("div", { class: "coord-codes" }, t("t.chg.was", { x: ch.oldRules?.[code]?.expression ?? "" }))))))),
+      sec(t("t.chg.rSeverity"), r.severity.length, h("div", { class: "chips" }, r.severity.map((code) => h("span", {}, ruleLink(code),
+        h("span", { class: "hint" }, ` ${ch.oldRules?.[code]?.severity ?? "–"} → ${this.t.rules.find((x) => x.code === code)?.severity ?? "–"}`))))),
+      sec(t("t.chg.rActivation"), r.activation.length, h("div", { class: "chips" }, r.activation.map(ruleLink))),
+      sec(t("t.chg.rRemoved"), r.removed.length, h("ul", { class: "coord-list" }, (ch.removedRules ?? []).map((x) => h("li", { class: "coord-row" }, h("div", { class: "coord-main" },
+        h("strong", { class: "mono" }, x.code), h("div", { class: "coord-codes" }, x.expression)))))),
     );
   }
 

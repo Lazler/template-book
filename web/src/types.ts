@@ -31,6 +31,8 @@ export interface ReleaseIndex {
   templates: TemplateEntry[];
   dimensions: number;
   metrics: number;
+  rules?: number;
+  datapoints?: number;
 }
 
 /** [dimension code, member code] */
@@ -165,6 +167,8 @@ export interface MetricIndexEntry {
 }
 
 export interface DimDetail {
+  /** number of hierarchies of the domain (details in dictionary/hier/<domain>.json) */
+  hierarchies?: number;
   code: string;
   label: string | null;
   description: string | null;
@@ -187,4 +191,47 @@ export interface Descriptions {
   dims: Record<string, string>;
   metrics: Record<string, string>;
   domains: Record<string, string>;
+}
+
+export interface RuleIndexEntry {
+  code: string;
+  aliases: string[];
+  type: string;
+  source: string;
+  severity: "error" | "warning" | null;
+  active: boolean;
+  modules: string[];
+  tables: string[];
+  plain: Record<string, string>;
+}
+
+export interface DpShard {
+  dict: { dims: Record<string, string | null>; members: Record<string, string | null>; metrics: Record<string, string | null> };
+  dps: Record<string, { m: string | null; d: [string, string][]; cells: [string, string][]; rules: string[] }>;
+}
+
+export interface HierarchyItem { code: string; label: string | null; parent: string | null; op: string | null; cmp: string | null }
+export interface Hierarchy { code: string | null; name: string | null; description: string | null; tree: boolean; items: HierarchyItem[] }
+
+export interface ChangeCounts {
+  added?: number; removed?: number; dp?: number; void?: number; headers?: number;
+  rulesAdded?: number; rulesRemoved?: number; rulesChanged?: number; rulesSeverity?: number; rulesActivation?: number;
+}
+export interface ChangesSummary {
+  from: string;
+  to: string;
+  totals: Record<string, number>;
+  templates: ({ code: string; name: string; frameworks: string[]; status: "added" | "removed" | "changed" | "same" } & ChangeCounts)[];
+}
+export interface TemplateChanges {
+  from: string;
+  to: string;
+  code: string;
+  status: "added" | "removed" | "changed" | "same";
+  cells?: Record<string, { s: "added" | "dp" | "void" | "unvoid"; from?: number | null; to?: number | null }>;
+  removedCells?: { key: string; label: string; v: number | null }[];
+  headers?: { axis: string; code: string; s: "added" | "changed" | "removed"; old?: string; new?: string }[];
+  rules?: { added: string[]; removed: string[]; changed: string[]; severity: string[]; activation: string[] };
+  removedRules?: { code: string; expression: string }[];
+  oldRules?: Record<string, { expression: string; severity: string | null; active: boolean }>;
 }
