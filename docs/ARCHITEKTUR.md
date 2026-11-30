@@ -37,26 +37,40 @@ Fallstricke, die das Skript bereits behandelt:
 | `-b strip` leert auch GUIDs (`RowGUID`) | `-b raw`; `hex` nur bei echten OLE-Spalten |
 | `Numeric (19, 0)` im DDL | Regex akzeptiert Präzision/Skala |
 
-### Stufe 2 – Build (`pipeline/build_site.py`, Pilot fertig)
+### Stufe 2 – Build (`pipeline/build_site.py`, `build_rules.py`, `rule_text.py`)
 
-Python + DuckDB erzeugen aus den Parquet-Dateien **kleine, vorverdaute JSON-Dateien**:
+Python + DuckDB erzeugen aus den Parquet-Dateien vorverdaute JSON-Dateien. Gebaut werden alle Bögen
+der Rahmenwerke aus `config/dpm.json` (aktuell FINREP und COREP: 342 Bögen, ca. 40 s, 51 MB, gzip ca. 1/10):
 
 ```
 web/public/data/
-  releases.json                 vorhandene Releases, aktuelles Release
-  4.2/index.json                gebaute Bögen dieses Releases
-  4.2/templates/F_01.01.json    Achsen (X/Y/Z mit Hierarchie), Zellen (Flags, Datenpunkt, Regel-Codes),
-                                Regeln (Klartext-Segmente, Hinweise, Vorbedingung, DPM-XL, Module/Severity)
+  releases.json                        vorhandene Releases, aktuelles Release
+  4.2/index.json                       Rahmenwerke, Module, Bögen (mit Oberbogen, offenen Achsen, Zahlen)
+  4.2/templates/<CODE>.json            Achsen mit Hierarchie und dem, was jede Überschrift beiträgt (adds/metric),
+                                       Schlüsselspalten/-blätter mit erlaubten Werten, Zellen (Datenpunkt als Codes
+                                       + Herkunft jeder Koordinate), Regeln, Wörterbuch der Labels dieses Bogens
+  4.2/dictionary/dimensions.json       alle verwendeten Dimensionen (Domäne, Member, Bögen, Zellen)
+  4.2/dictionary/metrics.json          alle verwendeten Metriken
+  4.2/dictionary/dim/<code>.json       eine Dimension: Domäne, alle Member mit Nutzung, Zellen je Bogen
+  4.2/dictionary/metric/<code>.json    eine Metrik: Zellen je Bogen
+  4.2/dictionary/descriptions.json     EBA-Beschreibungen von Membern, Dimensionen, Metriken, Domänen
 ```
 
-Im Pilot liegt alles eines Bogens in einer Datei (F 01.01: 270 KB, gzip ca. 25 KB). Wenn alle Bögen
-gebaut werden, lohnt es sich, Labels der referenzierten Zellen in ein gemeinsames Wörterbuch auszulagern.
+Herkunft einer Koordinate: Jede Überschrift (`HeaderVersion`) trägt optional eine Metrik (`PropertyID`) und einen
+Kontext (`ContextID` → Dimension=Member-Paare); der Bogen selbst kann ebenfalls einen Kontext haben. Ein Paar des
+Datenpunkts stammt aus der Zeile, Spalte oder dem Blatt, wenn die Überschrift oder einer ihrer Oberposten es
+festlegt; sonst aus dem Bogen oder „implizit“ (nur am Datenpunkt hinterlegt). Legen zwei Ebenen dieselbe
+Dimension fest, gilt die nähere Überschrift.
 
 Klartext der Regeln (`pipeline/rule_text.py`): Der Regelbaum wird in Segmente übersetzt – Text,
-Zellbezüge (als klickbare Chips), Member, Werte. Ein Blatt mit mehreren Zellen ist entweder ein
+Zellbezüge (als klickbare Chips), Member, Dimensionen, Werte. Ein Blatt mit mehreren Zellen ist entweder ein
 Summenbereich („Summe aus A, B und C“) oder die Regel gilt je Zeile/Spalte („Für jede Zeile r0010,
-… gilt: …“). Unbekannte Operatoren führen nicht zum Fehler; die Regel wird als „ohne Klartext“
-markiert und das Frontend zeigt DPM-XL. Doppelte Formeln unter zwei Codes werden zusammengefasst.
+… gilt: …“). Unterstützt sind u. a. Vergleiche, Arithmetik, `sum`, `if-then-else`, `and/or/not`, `isnull`,
+`in`, `where`/`filter` („soweit Exposure class einer der Werte … ist“), `sub` („mit Exposure class = …“) und
+`time_shift` („Wert von vor 1 Quartal“). In 4.2 haben alle 7 334 Regeln der FINREP/COREP-Bögen einen Klartext.
+Unbekannte Operatoren führen nicht zum Fehler; die Regel wird als „ohne Klartext“ markiert und das Frontend
+zeigt DPM-XL. Doppelte Formeln unter zwei Codes werden zusammengefasst; EBA-Beschreibungen, die keine Formel
+wiederholen, werden übernommen.
 
 Warum JSON statt DuckDB-WASM im Browser?
 
@@ -64,14 +78,20 @@ Warum JSON statt DuckDB-WASM im Browser?
 * Die Logik (Hierarchien auflösen, Regeln in Klartext übersetzen) liegt einmal in Python und ist testbar.
 * DuckDB-WASM bleibt eine Option für eine spätere „Power-User“-Ansicht (Ad-hoc-SQL, Release-Diffs), die die Parquet-Dateien direkt lädt.
 
-### Stufe 3 – Frontend (`web/`, Pilot fertig)
+### Stufe 3 – Frontend (`web/`)
 
 Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 
-* **Template-Ansicht**: Spaltenköpfe (X-Achse, ggf. mehrstufig), Zeilenbeschriftungen mit Einrückung nach Hierarchie, Codes `r0010` / `c0010` wie in den EBA-Templates, graue Zellen für `IsVoid`/`IsExcluded`, Z-Achse als Reiter.
-* **Zellen-Panel**: Datenpunkt (Metrik + Dimensionen mit Code und Bezeichnung), Datentyp, Periode, Vorzeichen, Module; darunter die Regeln mit Severity, Klartext und Original-DPM-XL.
-* **Deep Links**: `#/4.2/F_01.01/r0020/c0010` → teilbar in Tickets und Mails.
-* Später: Release-Umschalter und Diff-Ansicht, Suche über Datenpunkte/Regeln, Instructions-Panel.
+* **Übersicht** (`#/4.2`): FINREP und COREP mit Teilbögen, Modulfilter und Suche.
+* **Bogen** (`#/4.2/F_01.01`): Spaltenköpfe mehrstufig wie in den EBA-Templates, Einrückung nach Hierarchie,
+  gesperrte Zellen schraffiert, Blätter als Reiter, offene Zeilen als „jede gemeldete Zeile“ mit Schlüsselspalten.
+  Klick auf eine Zeilen- oder Spaltenbeschriftung zeigt, was sie festlegt (inkl. Oberposten).
+* **Zellen-Panel** (`#/4.2/F_01.01/r0020/c0010`): Datenpunkt = Metrik + Dimensionen (+ Schlüssel), jeweils mit
+  Herkunft (Zeile, Spalte, Blatt, Bogen) und EBA-Definition; darunter die Regeln mit Severity, Klartext und DPM-XL.
+* **Datenmodell** (`#/4.2/modell`): Erklärseite mit live aus den Daten erzeugten Beispielen.
+* **Dimensionen / Metriken** (`#/4.2/dimensionen`, `#/4.2/dim/qBBF`, `#/4.2/metriken`, `#/4.2/metrik/qCCB`):
+  Domäne, alle Member mit Nutzung und Definition, Verwendung in Bögen mit Links auf die Zellen.
+* Später: Release-Vergleich, Instructions-Panel, Suche über Datenpunkte.
 
 ### GitHub Actions (`.github/workflows/pages.yml`)
 
@@ -138,7 +158,12 @@ Auffälligkeiten, die das Frontend berücksichtigen muss:
   „inaktiv“ markiert und im Frontend eingeklappt.
 * Zeilen-Labels wiederholen sich („Derivatives“ unter mehreren Oberposten) → mit Oberposten qualifiziert.
 * Hierarchien mit Summe unten (F 01.01: „Total assets“ ist Elternknoten aller Zeilen) → Einrückung korrigiert.
-* Abstrakte Bögen wie F 18.00 bestehen aus Unterbögen (`AbstractTableID`) → noch nicht unterstützt.
+* Abstrakte Bögen wie F 18.00 oder C 07.00 bestehen aus Teilbögen (`AbstractTableID` = `TableID` des Oberbogens).
+* Offene Zeilen (z. B. C 27.00): keine Y-Header, Zellen haben `RowID = NULL`; Schlüsselspalten (`Header.IsKey`) tragen
+  die Schlüssel-Eigenschaft (`HeaderVersion.PropertyID`) und ihre erlaubten Werte (`SubCategoryVID`).
+* Offene Blätter (z. B. C 07.00.a je „Exposure class“): ein Z-Header mit `IsKey`, Zellen mit `SheetID = NULL`. Der
+  Schlüsselwert ist nicht Teil des gespeicherten Kontexts, sondern kommt erst mit der Meldung.
+* Bögen können zusätzlich in Modulen anderer Rahmenwerke stecken (C 00.01 auch in IF) → Navigation gefiltert.
 * Eine Regel kann in mehreren Modulen mit unterschiedlicher Severity gelten → Severity pro Modul anzeigen.
 * Preconditions (`PreconditionOperationVID`) gehören zur Regel dazu („gilt nur, wenn …“).
 

@@ -55,8 +55,8 @@ def main() -> int:
             fetch_and_export(rel["code"], rel["url"], parquet)
         else:
             print(f"[{rel['code']}] using existing export in {parquet}")
-        subprocess.run([sys.executable, str(HERE / "build_site.py"), str(parquet), str(args.out),
-                        "--tables", *cfg["templates"]], check=True)
+        selection = ["--tables", *cfg["templates"]] if cfg.get("templates") else ["--frameworks", *cfg["frameworks"]]
+        subprocess.run([sys.executable, str(HERE / "build_site.py"), str(parquet), str(args.out), *selection], check=True)
     return 0
 
 

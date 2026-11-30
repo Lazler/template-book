@@ -1,3 +1,4 @@
+import { href } from "./data";
 import { h } from "./dom";
 import type { Axis, RefSeg, Rule, Segment } from "./types";
 
@@ -38,6 +39,7 @@ export function ruleCells(rule: Rule, table: string): string[] {
 }
 
 export interface RuleHandlers {
+  release: string;
   currentTable: string;
   onRef: (ref: RefSeg) => void;
   onHover: (rule: Rule | null) => void;
@@ -58,6 +60,9 @@ function renderSegment(s: Segment, hd: RuleHandlers): Node {
     }
     case "item":
       return h("span", { class: "chip item", title: s.code ?? "" }, h("span", { class: "chip-label" }, s.label ?? s.code ?? "?"), s.code ? h("span", { class: "chip-code" }, s.code) : null);
+    case "dim":
+      return h("a", { class: "chip dim", href: href({ release: hd.release, page: "dim", id: s.code ?? "" }), title: "Dimension" },
+        h("span", { class: "chip-label" }, s.label ?? s.code ?? "?"), s.code ? h("span", { class: "chip-code" }, s.code) : null);
     case "val":
       return h("span", { class: "chip val" }, s.v);
     case "iter": {
@@ -86,6 +91,7 @@ export function renderRule(rule: Rule, hd: RuleHandlers): HTMLElement {
     ),
     rule.precondition?.text ? h("p", { class: "precondition" }, rule.precondition.text) : null,
     h("p", { class: "rule-text" }, rule.complete ? rule.text.map((s) => renderSegment(s, hd)) : h("em", {}, "Für diese Regel gibt es noch keinen Klartext – siehe DPM-XL.")),
+    rule.description ? h("p", { class: "rule-desc" }, h("span", { class: "muted" }, "EBA-Beschreibung: "), rule.description) : null,
     rule.notes.length ? h("ul", { class: "notes" }, rule.notes.map((n) => h("li", {}, n))) : null,
     rule.error ? h("p", { class: "muted" }, "Fehlermeldung: ", rule.error) : null,
     h("details", {},

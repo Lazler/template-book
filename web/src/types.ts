@@ -1,10 +1,48 @@
 // Shapes of the JSON written by pipeline/build_site.py
 
+export interface ModuleInfo {
+  framework: string;
+  framework_name: string;
+  module: string;
+  module_name: string;
+  version: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface TemplateEntry {
+  code: string;
+  name: string;
+  frameworks: string[];
+  modules: string[];
+  parent: string | null;
+  abstract: boolean;
+  open: ("rows" | "cols" | "sheets")[];
+  cells: number;
+  rules: number;
+}
+
 export interface ReleaseIndex {
   release: string;
   date: string;
   status: string;
-  templates: { code: string; name: string; frameworks: string[]; modules: string[] }[];
+  frameworks: string[];
+  modules: ModuleInfo[];
+  templates: TemplateEntry[];
+  dimensions: number;
+  metrics: number;
+}
+
+/** [dimension code, member code] */
+export type Pair = [string, string];
+export type Source = "row" | "col" | "sheet" | "table" | null;
+
+export interface KeyProp {
+  code: string;
+  label: string | null;
+  datatype: string | null;
+  domain: string | null;
+  values: { code: string | null; label: string | null }[];
 }
 
 export interface Header {
@@ -15,21 +53,17 @@ export interface Header {
   depth: number;
   abstract: boolean;
   key: boolean;
-}
-
-export interface Dim {
-  code: string;
-  label: string;
-  member: string;
-  memberLabel: string;
-  domain: string | null;
-  domainLabel: string | null;
+  adds: Pair[];
+  metric: string | null;
+  keyProp?: KeyProp;
 }
 
 export interface DataPoint {
-  variable: number;
-  metric: { code: string | null; label: string | null; datatype: string | null; period: string | null };
-  dims: Dim[];
+  v: number;
+  m: string | null;
+  mFrom: Source;
+  /** [dimension, member, source] */
+  d: [string, string, Source][];
 }
 
 export interface CellInfo {
@@ -56,9 +90,10 @@ export interface RefSeg {
   codes?: Partial<Record<Axis, string[]>>;
 }
 export interface ItemSeg { t: "item"; code: string | null; label: string | null }
+export interface DimSeg { t: "dim"; code: string | null; label: string | null }
 export interface ValSeg { t: "val"; v: string }
 export interface IterSeg { t: "iter"; axis: Axis; codes: string[]; labels: (string | null)[] }
-export type Segment = string | RefSeg | ItemSeg | ValSeg | IterSeg;
+export type Segment = string | RefSeg | ItemSeg | DimSeg | ValSeg | IterSeg;
 
 export interface Rule {
   code: string;
@@ -66,6 +101,7 @@ export interface Rule {
   type: string;
   source: string;
   expression: string;
+  description: string | null;
   text: Segment[];
   notes: string[];
   complete: boolean;
@@ -81,9 +117,73 @@ export interface Template {
   name: string;
   description: string | null;
   flags: Record<string, boolean>;
-  modules: { framework: string; framework_name: string; module: string; module_name: string; version: string; from: string | null; to: string | null }[];
+  modules: ModuleInfo[];
+  parent: string | null;
+  children: { code: string; name: string }[];
+  tableContext: { metric: string | null; adds: Pair[] };
   axes: { X: Header[]; Y: Header[]; Z: Header[] };
-  /** key: "<row>|<col>|<sheet>" header codes */
+  dict: {
+    dims: Record<string, string | null>;
+    members: Record<string, string | null>;
+    metrics: Record<string, { label: string | null; datatype: string | null; period: string | null }>;
+  };
+  /** key: "<row>|<col>|<sheet>" header codes, empty for open axes */
   cells: Record<string, CellInfo>;
   rules: Rule[];
+}
+
+export interface Usage {
+  template: string;
+  name: string | null;
+  frameworks: string[];
+  count: number;
+  /** [cell key, member code | null] */
+  cells: [string, string | null][];
+}
+
+export interface DimIndexEntry {
+  code: string;
+  label: string | null;
+  domain: string | null;
+  domainLabel: string | null;
+  domainSize: number;
+  usedMembers: number;
+  templates: number;
+  cells: number;
+  frameworks: string[];
+}
+
+export interface MetricIndexEntry {
+  code: string;
+  label: string | null;
+  datatype: string | null;
+  period: string | null;
+  templates: number;
+  cells: number;
+  frameworks: string[];
+}
+
+export interface DimDetail {
+  code: string;
+  label: string | null;
+  description: string | null;
+  domain: { code: string | null; label: string | null; description: string | null };
+  members: { code: string; label: string | null; used: number }[];
+  usage: Usage[];
+}
+
+export interface MetricDetail {
+  code: string;
+  label: string | null;
+  description: string | null;
+  datatype: string | null;
+  period: string | null;
+  usage: Usage[];
+}
+
+export interface Descriptions {
+  members: Record<string, string>;
+  dims: Record<string, string>;
+  metrics: Record<string, string>;
+  domains: Record<string, string>;
 }
