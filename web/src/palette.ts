@@ -2,13 +2,16 @@
 // members, metrics and rule codes; a typed cell coordinate opens the cell directly.
 import { getJSON, tcode, type Route } from "./data";
 import { h } from "./dom";
+import { t } from "./i18n";
 import type { DimIndexEntry, MetricIndexEntry, ReleaseIndex } from "./types";
 
 interface SearchIndex { h: [string, "r" | "c" | "s", string, string][]; m: [string, string | null, string][]; r: [string, string[]][] }
-interface Result { group: string; main: string; side?: string; route?: Route; run?: () => void }
+interface Result { group: Group; main: string; side?: string; route?: Route; run?: () => void }
 export interface Command { label: string; keys?: string; run: () => void }
 
-const GROUPS = ["Zelle", "Bögen", "Zeilen & Spalten", "Dimensionen", "Member", "Metriken", "Regeln", "Befehle"];
+type Group = "cell" | "templates" | "headers" | "dims" | "members" | "metrics" | "rules" | "commands";
+const GROUPS: Group[] = ["cell", "templates", "headers", "dims", "members", "metrics", "rules", "commands"];
+const groupName = (g: Group) => t(`g.${g}` as Parameters<typeof t>[0]);
 const LIMIT = 8;
 
 function norm(s: string): string { return s.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim(); }
@@ -41,15 +44,15 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
   if (document.querySelector(".overlay")) return;
   const rel = index.release;
   const restore = document.activeElement as HTMLElement | null;
-  const input = h("input", { type: "text", placeholder: "Bogen, Zeile, Dimension, Member, Regel oder „F 01.01 r0020 c0010“ …", "aria-label": "Suche", autocomplete: "off", spellcheck: "false" });
+  const input = h("input", { type: "text", placeholder: t("pal.placeholder"), "aria-label": t("search"), autocomplete: "off", spellcheck: "false" });
   const list = h("div", { class: "dialog-body", role: "listbox", id: "pal-list" });
   const status = h("span", { class: "hint" }, "");
-  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Suche und Befehle",
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": t("pal.label"),
     onclick: (e: Event) => { if (e.target === overlay) close(); } },
     h("div", { class: "dialog" },
       h("div", { class: "dialog-head" }, h("span", { "aria-hidden": "true" }, "⌕"), input, h("kbd", {}, "Esc")),
       list,
-      h("div", { class: "dialog-foot" }, h("span", {}, h("kbd", {}, "↑"), " ", h("kbd", {}, "↓"), " wählen"), h("span", {}, h("kbd", {}, "↵"), " öffnen"), status)));
+      h("div", { class: "dialog-foot" }, h("span", {}, h("kbd", {}, "↑"), " ", h("kbd", {}, "↓"), " ", t("pal.select")), h("span", {}, h("kbd", {}, "↵"), " ", t("pal.open")), status)));
   document.body.appendChild(overlay);
   input.focus();
 
@@ -71,32 +74,32 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
     const hit = (s: string) => { const n = norm(s); return terms.every((t) => n.includes(t)); };
     results = [];
     const coord = parseCoordinate(input.value, index);
-    if (coord) results.push({ group: "Zelle", main: `Zelle öffnen: {${tcode(coord.id!)}${coord.row !== undefined ? `, r${coord.row || "*"}` : ""}${coord.col ? `, c${coord.col}` : ""}}`, route: coord });
-    const push = (group: string, items: Result[]) => results.push(...items.slice(0, q ? LIMIT : 4));
+    if (coord) results.push({ group: "cell", main: t("pal.cell", { c: `{${tcode(coord.id!)}${coord.row !== undefined ? `, r${coord.row || "*"}` : ""}${coord.col ? `, c${coord.col}` : ""}}` }), route: coord });
+    const push = (_group: Group, items: Result[]) => results.push(...items.slice(0, q ? LIMIT : 4));
     if (terms.length) {
-      push("Bögen", index.templates.filter((t) => hit(`${t.code} ${t.name}`))
+      push("templates", index.templates.filter((t) => hit(`${t.code} ${t.name}`))
         .sort((a, b) => Number(!norm(a.code).startsWith(terms[0])) - Number(!norm(b.code).startsWith(terms[0])))
-        .map((t) => ({ group: "Bögen", main: `${tcode(t.code)} ${t.name}`, side: t.frameworks.join(", "), route: { release: rel, page: "template", id: t.code } })));
+        .map((t) => ({ group: "templates", main: `${tcode(t.code)} ${t.name}`, side: t.frameworks.join(", "), route: { release: rel, page: "template", id: t.code } })));
       if (data) {
-        push("Zeilen & Spalten", data.s.h.filter(([, , , label]) => hit(label)).map(([t, ax, code, label]) => ({
-          group: "Zeilen & Spalten", main: label, side: `${tcode(t)} ${ax}${code}`, route: { release: rel, page: "template", id: t, hdr: ax + code } })));
-        push("Dimensionen", data.dims.filter((d) => hit(`${d.code} ${d.label ?? ""}`)).map((d) => ({
-          group: "Dimensionen", main: d.label ?? d.code, side: d.code, route: { release: rel, page: "dim", id: d.code } })));
-        push("Member", data.s.m.filter(([code, label]) => hit(`${code} ${label ?? ""}`)).map(([code, label, dim]) => ({
-          group: "Member", main: label ?? code, side: `${code} · ${dim}`, route: { release: rel, page: "dim", id: dim } })));
-        push("Metriken", data.mets.filter((m) => hit(`${m.code} ${m.label ?? ""}`)).map((m) => ({
-          group: "Metriken", main: m.label ?? m.code, side: m.code, route: { release: rel, page: "metric", id: m.code } })));
-        push("Regeln", data.s.r.filter(([code]) => norm(code).includes(q.replace(/ /g, ""))).flatMap(([code, tables]) => tables.slice(0, 3).map((t) => ({
-          group: "Regeln", main: code, side: `in ${tcode(t)}`, route: { release: rel, page: "template", id: t, rule: code } as Route }))));
+        push("headers", data.s.h.filter(([, , , label]) => hit(label)).map(([t, ax, code, label]) => ({
+          group: "headers", main: label, side: `${tcode(t)} ${ax}${code}`, route: { release: rel, page: "template", id: t, hdr: ax + code } })));
+        push("dims", data.dims.filter((d) => hit(`${d.code} ${d.label ?? ""}`)).map((d) => ({
+          group: "dims", main: d.label ?? d.code, side: d.code, route: { release: rel, page: "dim", id: d.code } })));
+        push("members", data.s.m.filter(([code, label]) => hit(`${code} ${label ?? ""}`)).map(([code, label, dim]) => ({
+          group: "members", main: label ?? code, side: `${code} · ${dim}`, route: { release: rel, page: "dim", id: dim } })));
+        push("metrics", data.mets.filter((m) => hit(`${m.code} ${m.label ?? ""}`)).map((m) => ({
+          group: "metrics", main: m.label ?? m.code, side: m.code, route: { release: rel, page: "metric", id: m.code } })));
+        push("rules", data.s.r.filter(([code]) => norm(code).includes(q.replace(/ /g, ""))).flatMap(([code, tables]) => tables.slice(0, 3).map((tb) => ({
+          group: "rules", main: code, side: t("pal.in", { t: tcode(tb) }), route: { release: rel, page: "template", id: tb, rule: code } as Route }))));
       }
     }
-    push("Befehle", commands.filter((c) => !terms.length || hit(c.label)).map((c) => ({ group: "Befehle", main: c.label, side: c.keys, run: c.run })));
+    push("commands", commands.filter((c) => !terms.length || hit(c.label)).map((c) => ({ group: "commands", main: c.label, side: c.keys, run: c.run })));
     active = Math.min(active, Math.max(0, results.length - 1));
-    status.textContent = data || !terms.length ? `${results.length} Treffer` : "Suchindex wird geladen …";
+    status.textContent = data || !terms.length ? t("pal.hits", { n: results.length }) : t("pal.loading");
     list.replaceChildren(...GROUPS.flatMap((g) => {
       const items = results.map((r, i) => [r, i] as const).filter(([r]) => r.group === g);
       if (!items.length) return [];
-      return [h("div", { class: "res-group" }, g), ...items.map(([r, i]) =>
+      return [h("div", { class: "res-group" }, groupName(g)), ...items.map(([r, i]) =>
         h("div", { class: `res${i === active ? " active" : ""}`, role: "option", id: `pal-${i}`, "aria-selected": String(i === active),
           onmousemove: () => { if (active !== i) { active = i; render(); } }, onclick: () => run(r) },
           h("span", { class: "main" }, ...highlight(r.main, terms)), r.side ? h("span", { class: "side" }, r.side) : null))];
@@ -119,37 +122,38 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
     data = { s, dims, mets };
     if (document.body.contains(overlay)) render();
   } catch {
-    status.textContent = "Suchindex nicht verfügbar – nur Bögen und Befehle";
+    status.textContent = t("pal.noindex");
   }
 }
 
 // ---------------------------------------------------------------- help
 
-export const SHORTCUTS: [string, [string, string[]][]][] = [
-  ["Überall", [
-    ["Suche und Befehle", ["Strg/⌘", "K"]], ["Suche (alternativ)", ["/"]], ["Diese Hilfe", ["?"]],
-    ["Bögen · Datenmodell · Dimensionen · Metriken", ["1", "2", "3", "4"]],
-    ["Design wechseln (System/Hell/Dunkel)", ["⇧", "D"]], ["Vorheriges / nächstes Release", [",", "."]], ["Schließen / Auswahl aufheben", ["Esc"]],
-  ]],
-  ["Im Bogen", [
-    ["In die Tabelle springen", ["g"]], ["Zelle wechseln", ["←", "↑", "→", "↓"]], ["10 Zeilen", ["Bild↑", "Bild↓"]], ["Zeilenanfang / -ende", ["Pos1", "Ende"]],
-    ["Vorheriges / nächstes Blatt", ["[", "]"]], ["Panel ein-/ausblenden", ["p"]], ["Reiter Datenpunkt / Regeln", ["d", "r"]],
-    ["Koordinate kopieren", ["c"]], ["Link kopieren", ["l"]],
-  ]],
-  ["Regeln", [
-    ["Nächste / vorige Regel", ["j", "k"]], ["Regel auf-/zuklappen", ["o"]], ["Regel im Bogen markieren", ["m"]],
-  ]],
-];
+type K = Parameters<typeof t>[0];
+function shortcuts(): [string, [string, string[]][]][] {
+  const L = (k: K) => t(k);
+  return [
+    [L("h.everywhere"), [
+      [L("h.search"), [`${L("k.ctrl")}/⌘`, "K"]], [L("h.search2"), ["/"]], [L("h.help"), ["?"]],
+      [L("h.nav"), ["1", "2", "3", "4"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
+      [L("h.release"), [",", "."]], [L("h.esc"), ["Esc"]],
+    ]],
+    [L("h.template"), [
+      [L("h.grid"), ["g"]], [L("h.move"), ["←", "↑", "→", "↓"]], [L("h.page"), [L("k.pgup"), L("k.pgdn")]], [L("h.homeend"), [L("k.home"), L("k.end")]],
+      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
+    ]],
+    [L("h.rules"), [[L("h.next"), ["j", "k"]], [L("h.toggle"), ["o"]], [L("h.pin"), ["m"]]]],
+  ];
+}
 
 export function openHelp(): void {
   if (document.querySelector(".overlay")) return;
   const restore = document.activeElement as HTMLElement | null;
-  const closeBtn = h("button", { type: "button", class: "icon-btn", "aria-label": "Schließen" }, "✕");
-  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Tastaturkürzel" },
+  const closeBtn = h("button", { type: "button", class: "icon-btn", "aria-label": t("close") }, "✕");
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": t("shortcuts") },
     h("div", { class: "dialog" },
-      h("div", { class: "dialog-head" }, h("strong", { style: "flex:1" }, "Tastaturkürzel"), closeBtn),
+      h("div", { class: "dialog-head" }, h("strong", { style: "flex:1" }, t("shortcuts")), closeBtn),
       h("div", { class: "dialog-body" }, h("div", { class: "help-grid" },
-        SHORTCUTS.map(([group, items]) => [h("h4", {}, group),
+        shortcuts().map(([group, items]) => [h("h4", {}, group),
           items.map(([what, keys]) => [h("span", {}, what), h("span", { class: "keys" }, keys.map((k) => h("kbd", {}, k)))])])))));
   const close = () => { overlay.remove(); restore?.focus?.(); };
   closeBtn.addEventListener("click", close);

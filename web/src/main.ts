@@ -1,15 +1,17 @@
 import "./style.css";
-import { fmtDate, href, loadIndex, loadReleases, parseRoute, STATUS_DE, tcode, type ReleaseInfo, type Route } from "./data";
+import { href, loadIndex, loadReleases, parseRoute, tcode, type ReleaseInfo, type Route } from "./data";
 import { h } from "./dom";
+import { fmtDate, lang, LANG_NAME, LANGS, preferredLang, setLang, t, type Lang } from "./i18n";
 import { openHelp, openPalette, type Command } from "./palette";
 import { dimPage, dimsPage, metricPage, metricsPage } from "./pages/dictionary";
 import { homePage } from "./pages/home";
 import { modelPage } from "./pages/model";
 import { TemplateView } from "./pages/template";
-import { applyTheme, cycleTheme, getTheme, setTheme, THEME_DE, toast, type Theme } from "./prefs";
+import { applyTheme, cycleTheme, getTheme, setTheme, themeName, toast, type Theme } from "./prefs";
 import type { ReleaseIndex } from "./types";
 
 applyTheme();
+setLang(preferredLang(), false);
 const app = document.getElementById("app")!;
 let releases: ReleaseInfo[] = [];
 let current = "";
@@ -29,21 +31,32 @@ function go(r: Route, replace = false): void {
 
 // ---------------------------------------------------------------- shell
 
+const statusName = (s: string) => (s === "released" ? t("status.released") : s === "validation" ? t("status.validation") : s);
 function releaseLabel(r: ReleaseInfo): string {
-  return `Release ${r.code}${r.from ? ` · ab ${fmtDate(r.from)}` : ""}${r.status !== "released" ? ` · ${STATUS_DE[r.status] ?? r.status}` : ""}`;
+  return `${t("release")} ${r.code}${r.from ? ` · ${t("release.from", { d: fmtDate(r.from) })}` : ""}${r.status !== "released" ? ` · ${statusName(r.status)}` : ""}`;
+}
+
+/** Switch the UI language and re-render the current page in it. */
+function switchLang(l: Lang): void {
+  setLang(l);
+  shellFor = "";
+  view = null;
+  location.hash = href(route, l);
 }
 
 function settingsMenu(): HTMLElement {
   const wrap = h("div", { class: "menu-wrap" });
-  const btn = h("button", { type: "button", class: "icon-btn", "aria-haspopup": "menu", "aria-expanded": "false", title: "Einstellungen", "aria-label": "Einstellungen" }, "⚙");
+  const btn = h("button", { type: "button", class: "icon-btn", "aria-haspopup": "menu", "aria-expanded": "false", title: t("settings"), "aria-label": t("settings") }, "⚙");
   const close = () => { wrap.querySelector(".menu")?.remove(); btn.setAttribute("aria-expanded", "false"); };
   btn.addEventListener("click", () => {
     if (wrap.querySelector(".menu")) { close(); return; }
-    const item = (t: Theme) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(getTheme() === t), onclick: () => { setTheme(t); close(); } }, THEME_DE[t]);
+    const item = (th: Theme) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(getTheme() === th), onclick: () => { setTheme(th); close(); } }, themeName(th));
+    const langItem = (l: Lang) => h("button", { type: "button", role: "menuitemradio", "aria-checked": String(lang() === l), onclick: () => { close(); switchLang(l); } }, LANG_NAME[l]);
     const menu = h("div", { class: "menu", role: "menu" },
-      h("div", { class: "menu-label" }, "Design"), item("system"), item("light"), item("dark"),
-      h("div", { class: "menu-label" }, "Hilfe"),
-      h("button", { type: "button", role: "menuitem", onclick: () => { close(); openHelp(); } }, "Tastaturkürzel", h("kbd", {}, "?")));
+      h("div", { class: "menu-label" }, t("settings.language")), LANGS.map(langItem),
+      h("div", { class: "menu-label" }, t("settings.design")), item("system"), item("light"), item("dark"),
+      h("div", { class: "menu-label" }, t("settings.help")),
+      h("button", { type: "button", role: "menuitem", onclick: () => { close(); openHelp(); } }, t("shortcuts"), h("kbd", {}, "?")));
     menu.addEventListener("keydown", (e) => {
       const items = [...menu.querySelectorAll("button")];
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -68,14 +81,14 @@ function topBar(ix: ReleaseIndex): HTMLElement {
   const info = releases.find((r) => r.code === ix.release);
   return h("header", { class: "top" },
     h("a", { class: "brand", href: href({ release: ix.release, page: "home" }) }, h("span", { class: "logo", "aria-hidden": "true" }, "tb"), "template-book"),
-    h("select", { class: "release-sel", "aria-label": "Release", title: "Release wechseln (, und .)",
+    h("select", { class: "release-sel", "aria-label": t("release"), title: t("release.switch"),
       onchange: (e: Event) => go({ ...route, release: (e.target as HTMLSelectElement).value }) },
       releases.map((r) => h("option", { value: r.code, selected: r.code === ix.release }, releaseLabel(r)))),
-    info && info.status !== "released" ? h("span", { class: "badge warning", title: "Die EBA hat dieses Release noch nicht final veröffentlicht (Status „validation“). Inhalte können sich bis zur finalen Fassung ändern." }, STATUS_DE[info.status] ?? info.status) : null,
-    h("nav", { class: "mainnav", "aria-label": "Hauptnavigation" }, nav("home", "Bögen", "1"), nav("model", "Datenmodell", "2"), nav("dims", "Dimensionen", "3"), nav("metrics", "Metriken", "4")),
+    info && info.status !== "released" ? h("span", { class: "badge warning", title: t("status.validation.tip") }, statusName(info.status)) : null,
+    h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4")),
     h("span", { class: "spacer" }),
-    h("button", { type: "button", class: "btn search-btn", onclick: () => palette(), "aria-label": "Suche öffnen" },
-      h("span", {}, "⌕ ", h("span", { class: "label" }, "Suchen …")), h("kbd", {}, "Strg K")),
+    h("button", { type: "button", class: "btn search-btn", onclick: () => palette(), "aria-label": t("search.open") },
+      h("span", {}, "⌕ ", h("span", { class: "label" }, t("search"))), h("kbd", {}, `${t("k.ctrl")} K`)),
     settingsMenu(),
   );
 }
@@ -83,22 +96,21 @@ function topBar(ix: ReleaseIndex): HTMLElement {
 function commands(): Command[] {
   const rel = index?.release ?? current;
   return [
-    { label: "Zur Übersicht der Bögen", keys: "1", run: () => go({ release: rel, page: "home" }) },
-    { label: "Datenmodell erklärt", keys: "2", run: () => go({ release: rel, page: "model" }) },
-    { label: "Alle Dimensionen", keys: "3", run: () => go({ release: rel, page: "dims" }) },
-    { label: "Alle Metriken", keys: "4", run: () => go({ release: rel, page: "metrics" }) },
-    { label: "Design: System", run: () => setTheme("system") },
-    { label: "Design: Hell", run: () => setTheme("light") },
-    { label: "Design: Dunkel", run: () => setTheme("dark") },
-    { label: "Tastaturkürzel anzeigen", keys: "?", run: openHelp },
-    ...releases.map((r) => ({ label: `Wechseln zu ${releaseLabel(r)}`, run: () => go({ ...route, release: r.code }) })),
+    { label: t("cmd.home"), keys: "1", run: () => go({ release: rel, page: "home" }) },
+    { label: t("cmd.model"), keys: "2", run: () => go({ release: rel, page: "model" }) },
+    { label: t("cmd.dims"), keys: "3", run: () => go({ release: rel, page: "dims" }) },
+    { label: t("cmd.metrics"), keys: "4", run: () => go({ release: rel, page: "metrics" }) },
+    ...(["system", "light", "dark"] as Theme[]).map((th) => ({ label: t("cmd.theme", { t: themeName(th) }), run: () => setTheme(th) })),
+    ...LANGS.map((l) => ({ label: t("cmd.lang", { l: LANG_NAME[l] }), keys: "⇧L", run: () => switchLang(l) })),
+    { label: t("cmd.help"), keys: "?", run: openHelp },
+    ...releases.map((r) => ({ label: t("cmd.release", { r: releaseLabel(r) }), run: () => go({ ...route, release: r.code }) })),
   ];
 }
 
 function palette(): void { if (index) openPalette(index, (r) => go(r), commands()); }
 
 function missing(text: string, ix: ReleaseIndex): HTMLElement {
-  return h("main", { class: "page" }, h("p", { class: "notice" }, text, " ", h("a", { href: href({ release: ix.release, page: "home" }) }, "Zur Übersicht")));
+  return h("main", { class: "page" }, h("p", { class: "notice" }, text, " ", h("a", { href: href({ release: ix.release, page: "home" }) }, t("to.overview"))));
 }
 
 // ---------------------------------------------------------------- routing
@@ -106,7 +118,11 @@ function missing(text: string, ix: ReleaseIndex): HTMLElement {
 let routeSeq = 0;
 async function onRoute(): Promise<void> {
   const seq = ++routeSeq;
-  route = parseRoute(location.hash);
+  const parsed = parseRoute(location.hash);
+  const { lang: urlLang, ...rest } = parsed;
+  route = rest;
+  if (urlLang && urlLang !== lang()) { setLang(urlLang, false); shellFor = ""; view = null; }
+  if (!urlLang) { location.replace(href(route, lang())); return; }
   try {
     if (!releases.length) {
       const r = await loadReleases();
@@ -127,19 +143,19 @@ async function onRoute(): Promise<void> {
     // show a loading state if the page takes a moment (large templates are several MB)
     const loader = setTimeout(() => {
       if (seq !== routeSeq) return;
-      const label = route.page === "template" ? `Lade ${tcode(route.id ?? "")} …` : "Lade …";
+      const label = route.page === "template" ? t("loading.t", { t: tcode(route.id ?? "") }) : t("loading");
       app.replaceChildren(topBar(ix), h("main", { class: "page" }, h("div", { class: "loading", role: "status" }, h("span", { class: "spinner" }), label)));
     }, 150);
     let main: HTMLElement;
     view = null;
     switch (route.page) {
       case "model": main = await modelPage(ix); break;
-      case "dims": main = await dimsPage(ix); document.title = "Dimensionen · template-book"; break;
-      case "dim": main = await dimPage(ix, route.id ?? "").catch(() => missing(`Die Dimension ${route.id} wird in Release ${ix.release} nicht verwendet.`, ix)); break;
-      case "metrics": main = await metricsPage(ix); document.title = "Metriken · template-book"; break;
-      case "metric": main = await metricPage(ix, route.id ?? "").catch(() => missing(`Die Metrik ${route.id} wird in Release ${ix.release} nicht verwendet.`, ix)); break;
+      case "dims": main = await dimsPage(ix); document.title = `${t("nav.dims")} · template-book`; break;
+      case "dim": main = await dimPage(ix, route.id ?? "").catch(() => missing(t("missing.dim", { t: route.id ?? "", r: ix.release }), ix)); break;
+      case "metrics": main = await metricsPage(ix); document.title = `${t("nav.metrics")} · template-book`; break;
+      case "metric": main = await metricPage(ix, route.id ?? "").catch(() => missing(t("missing.metric", { t: route.id ?? "", r: ix.release }), ix)); break;
       case "template":
-        if (!ix.templates.some((t) => t.code === route.id)) { main = missing(`Den Bogen ${tcode(route.id ?? "")} gibt es in Release ${ix.release} nicht.`, ix); break; }
+        if (!ix.templates.some((x) => x.code === route.id)) { main = missing(t("missing.template", { t: tcode(route.id ?? ""), r: ix.release }), ix); break; }
         view = await TemplateView.create(route, ix, go);
         main = view.el;
         break;
@@ -151,7 +167,7 @@ async function onRoute(): Promise<void> {
     shellFor = ix.release;
     if (route.page !== "template") window.scrollTo(0, 0);
   } catch (e) {
-    app.replaceChildren(h("main", { class: "page" }, h("p", { class: "notice" }, `Daten konnten nicht geladen werden: ${(e as Error).message}`)));
+    app.replaceChildren(h("main", { class: "page" }, h("p", { class: "notice" }, t("error.load", { e: (e as Error).message }))));
   }
 }
 
@@ -175,7 +191,8 @@ document.addEventListener("keydown", (e) => {
       case "2": go({ release: rel, page: "model" }); return true;
       case "3": go({ release: rel, page: "dims" }); return true;
       case "4": go({ release: rel, page: "metrics" }); return true;
-      case "D": toast(`Design: ${THEME_DE[cycleTheme()]}`); return true;
+      case "D": toast(t("theme.toast", { t: themeName(cycleTheme()) })); return true;
+      case "L": { const next = lang() === "de" ? "en" : "de"; switchLang(next); toast(t("lang.toast")); return true; }
       case ",": if (relIdx > 0) go({ ...route, release: releases[relIdx - 1].code }); return true;
       case ".": if (relIdx >= 0 && relIdx < releases.length - 1) go({ ...route, release: releases[relIdx + 1].code }); return true;
     }
