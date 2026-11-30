@@ -1,6 +1,8 @@
 # template-book
 
 All EBA reporting templates as one usable book. Source is the EBA DPM 2.0 database.
+Browse FINREP and COREP templates, see every cell's data point (metric, dimensions, where each
+coordinate comes from) and its validation rules in plain language – in English or German.
 
 Die öffentliche DPM-2.0-Datenbank der EBA (MS Access) wird nach Parquet exportiert, mit DuckDB
 aufbereitet und als statische Website (GitHub Pages) angezeigt: jeder Meldebogen als Tabelle,
@@ -10,7 +12,7 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
 
-Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K) und Tastaturbedienung (?).
+Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K), Tastaturbedienung (?) und Oberfläche auf Deutsch und Englisch.
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)

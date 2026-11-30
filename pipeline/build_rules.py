@@ -36,8 +36,8 @@ def norm_severity(s: str | None) -> str | None:
     return s.strip().lower() if s else None
 
 
-def precondition_text(expr: str | None) -> str | None:
-    """'{v_F_01.01} and {v_F_20.01}' -> 'F 01.01 und F 20.01 werden gemeldet'."""
+def precondition_text(expr: str | None) -> dict | None:
+    """'{v_F_01.01} and {v_F_20.01}' -> 'Nur prüfen, wenn F 01.01 und F 20.01 gemeldet werden.' (de + en)"""
     if not expr:
         return None
     tables = re.findall(r"\{v_([^}]+)\}", expr)
@@ -46,8 +46,10 @@ def precondition_text(expr: str | None) -> str | None:
         return None
     names = [t.replace("_", " ") for t in tables]
     if len(names) == 1:
-        return f"Nur prüfen, wenn {names[0]} gemeldet wird."
-    return f"Nur prüfen, wenn {', '.join(names[:-1])} und {names[-1]} gemeldet werden."
+        return {"de": f"Nur prüfen, wenn {names[0]} gemeldet wird.", "en": f"Only checked if {names[0]} is reported."}
+    listed = ", ".join(names[:-1])
+    return {"de": f"Nur prüfen, wenn {listed} und {names[-1]} gemeldet werden.",
+            "en": f"Only checked if {listed} and {names[-1]} are reported."}
 
 
 def build_rules(con, table_vid: int, rel: int) -> tuple[list[dict], dict[int, list[str]]]:
@@ -158,7 +160,11 @@ def build_rules(con, table_vid: int, rel: int) -> tuple[list[dict], dict[int, li
                 if s not in g["scopes"]:
                     g["scopes"].append(s)
             continue
-        rendered = rule_text.render(rule_text.build_tree(nodes_by_vid.get(vid, [])))
+        tree_nodes = nodes_by_vid.get(vid, [])
+        rendered = {}
+        for lang in rule_text.LANGS:  # the tree is rebuilt per language (children lists are filled in place)
+            fresh = [rule_text.Node(**{**n.__dict__, "children": []}) for n in tree_nodes]
+            rendered[lang] = rule_text.render(rule_text.build_tree(fresh), lang)
         sev = [s["severity"] for s in scopes_by_vid.get(vid, []) if s["severity"]]
         groups[key] = {
             "code": o["Code"],
@@ -166,9 +172,9 @@ def build_rules(con, table_vid: int, rel: int) -> tuple[list[dict], dict[int, li
             "type": o["Type"],
             "source": o["Source"],
             "expression": o["Expression"],
-            "text": rendered.segments,
-            "notes": rendered.notes,
-            "complete": rendered.complete,
+            "text": {lang: r.segments for lang, r in rendered.items()},
+            "notes": {lang: r.notes for lang, r in rendered.items()},
+            "complete": rendered["de"].complete,
             "precondition": ({"code": o["pre_code"], "expression": o["pre_expr"],
                               "text": precondition_text(o["pre_expr"])} if o["pre_expr"] else None),
             "error": o["Error"],

@@ -1,3 +1,4 @@
+import { lang, LANGS, setLang, type Lang } from "./i18n";
 import type { Descriptions, ReleaseIndex, Template } from "./types";
 
 // ---------------------------------------------------------------- fetching
@@ -49,13 +50,24 @@ export interface Route {
 export interface ReleaseInfo { code: string; date: string; status: string; from: string | null }
 export const loadReleases = () => getJSON<{ current: string; releases: ReleaseInfo[] }>("releases.json");
 
-const KEYWORDS: Record<string, Page> = { modell: "model", dimensionen: "dims", dim: "dim", metriken: "metrics", metrik: "metric" };
+// path words are language-neutral; the older German ones are still understood
+const KEYWORDS: Record<string, Page> = {
+  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric",
+  modell: "model", dimensionen: "dims", metriken: "metrics", metrik: "metric",
+};
 
-export function parseRoute(hash: string): Route {
+/** Parses "#/<lang>/<release>/…"; a missing language keeps the current one. */
+export function parseRoute(hash: string): Route & { lang?: Lang } {
   const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
-  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  let parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  let l: Lang | undefined;
+  if (LANGS.includes(parts[0] as Lang)) { l = parts[0] as Lang; parts = parts.slice(1); }
   const q = new URLSearchParams(query);
-  const r: Route = { release: parts[0], page: "home", rule: q.get("regel") ?? undefined, fw: q.get("rahmenwerk") ?? undefined, mod: q.get("modul") ?? undefined };
+  const r: Route & { lang?: Lang } = {
+    lang: l, release: parts[0], page: "home",
+    rule: (q.get("rule") ?? q.get("regel")) ?? undefined, fw: (q.get("framework") ?? q.get("rahmenwerk")) ?? undefined,
+    mod: (q.get("module") ?? q.get("modul")) ?? undefined,
+  };
   const second = parts[1];
   if (!second) return r;
   if (second in KEYWORDS) {
@@ -74,15 +86,15 @@ export function parseRoute(hash: string): Route {
   return r;
 }
 
-export function href(r: Route): string {
-  const parts: string[] = [r.release ?? ""];
+export function href(r: Route, l: Lang = lang()): string {
+  const parts: string[] = [l, r.release ?? ""];
   switch (r.page) {
     case "home": break;
-    case "model": parts.push("modell"); break;
-    case "dims": parts.push("dimensionen"); break;
-    case "metrics": parts.push("metriken"); break;
+    case "model": parts.push("model"); break;
+    case "dims": parts.push("dimensions"); break;
+    case "metrics": parts.push("metrics"); break;
     case "dim": parts.push("dim", r.id ?? ""); break;
-    case "metric": parts.push("metrik", r.id ?? ""); break;
+    case "metric": parts.push("metric", r.id ?? ""); break;
     case "template":
       parts.push(r.id ?? "");
       if (r.row !== undefined && r.col !== undefined) parts.push("r" + (r.row === "" ? "*" : r.row), "c" + r.col);
@@ -91,9 +103,9 @@ export function href(r: Route): string {
       break;
   }
   const q = new URLSearchParams();
-  if (r.page === "template" && r.rule) q.set("regel", r.rule);
-  if (r.page === "home" && r.fw) q.set("rahmenwerk", r.fw);
-  if (r.page === "home" && r.mod) q.set("modul", r.mod);
+  if (r.page === "template" && r.rule) q.set("rule", r.rule);
+  if (r.page === "home" && r.fw) q.set("framework", r.fw);
+  if (r.page === "home" && r.mod) q.set("module", r.mod);
   const qs = q.toString();
   return "#/" + parts.map(encodeURIComponent).join("/") + (qs ? "?" + qs : "");
 }
@@ -106,10 +118,4 @@ export function cellHref(release: string, table: string, key: string): string {
 
 export const tcode = (code: string) => code.replace("_", " ");
 
-export const STATUS_DE: Record<string, string> = { released: "final", validation: "in Abnahme" };
-
-export function fmtDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  return d && m ? `${d}.${m}.${y}` : iso;
-}
+export { setLang };

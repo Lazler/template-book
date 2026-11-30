@@ -102,10 +102,11 @@ export interface Rule {
   source: string;
   expression: string;
   description: string | null;
-  text: Segment[];
-  notes: string[];
+  /** per UI language ("de", "en") */
+  text: Record<string, Segment[]>;
+  notes: Record<string, string[]>;
   complete: boolean;
-  precondition: { code: string; expression: string; text: string | null } | null;
+  precondition: { code: string; expression: string; text: Record<string, string> | null } | null;
   error: string | null;
   scopes: { module: string; version: string; severity: string | null; from: string | null }[];
   severity: "error" | "warning" | null;

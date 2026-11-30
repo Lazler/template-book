@@ -1,10 +1,10 @@
 import { href } from "./data";
 import { h } from "./dom";
+import { lang, num, t } from "./i18n";
 import type { Axis, RefSeg, Rule, Segment } from "./types";
 
 export const AXIS_PREFIX: Record<Axis, string> = { row: "r", col: "c", sheet: "s" };
-const AXIS_DE: Record<Axis, string> = { row: "Zeile", col: "Spalte", sheet: "Blatt" };
-const SOURCE_DE: Record<string, string> = { user_defined: "Rechenregel", hierarchy: "Hierarchie", sign: "Vorzeichen", existence: "Existenz" };
+const axisWord = (a: Axis) => t(a === "row" ? "axis.row" : a === "col" ? "axis.col" : "axis.sheet");
 const PAGE = 25;
 
 export function refCode(r: { table: string; row: string | null; col: string | null; sheet: string | null }): string {
@@ -15,19 +15,33 @@ export function refCode(r: { table: string; row: string | null; col: string | nu
   return parts.join(", ");
 }
 
-export const ruleKind = (r: Rule) => (r.type === "precondition" ? "Vorbedingung" : SOURCE_DE[r.source] ?? r.source);
+export function ruleKind(r: Rule): string {
+  if (r.type === "precondition") return t("r.kind.precondition");
+  const k = `r.kind.${r.source}` as Parameters<typeof t>[0];
+  const s = t(k);
+  return s === k ? r.source : s;
+}
+
+/** Text segments, notes and precondition in the UI language.
+ *  Older data (e.g. a cached file from before the bilingual build) has plain arrays/strings: use them as they are. */
+const pick = <T,>(v: Record<string, T> | T | null | undefined): T | undefined =>
+  v === null || v === undefined ? undefined : Array.isArray(v) || typeof v === "string" ? (v as T) : ((v as Record<string, T>)[lang()] ?? (v as Record<string, T>).de);
+export const ruleText = (r: Rule): Segment[] => pick<Segment[]>(r.text) ?? [];
+export const ruleNotes = (r: Rule): string[] => pick<string[]>(r.notes) ?? [];
+export const rulePre = (r: Rule): string | null => pick<string>(r.precondition?.text) ?? null;
 
 /** Templates a rule refers to. */
 export function ruleTables(rule: Rule): Set<string> {
-  return new Set(rule.text.filter((s): s is RefSeg => typeof s !== "string" && s.t === "ref").map((s) => s.table));
+  return new Set(ruleText(rule).filter((s): s is RefSeg => typeof s !== "string" && s.t === "ref").map((s) => s.table));
 }
 
 /** Cells of `table` a rule touches, as "<row>|<col>|<sheet>" keys (rows/cols may be "*"). */
 export function ruleCells(rule: Rule, table: string): string[] {
+  const segs = ruleText(rule);
   const iter: Partial<Record<Axis, string[]>> = {};
-  for (const s of rule.text) if (typeof s !== "string" && s.t === "iter") iter[s.axis] = s.codes;
+  for (const s of segs) if (typeof s !== "string" && s.t === "iter") iter[s.axis] = s.codes;
   const keys: string[] = [];
-  for (const s of rule.text) {
+  for (const s of segs) {
     if (typeof s === "string" || s.t !== "ref" || s.table !== table) continue;
     const pick = (a: Axis): (string | null)[] => {
       const fixed = s[a];
@@ -39,15 +53,15 @@ export function ruleCells(rule: Rule, table: string): string[] {
   return keys;
 }
 
-/** One-line plain text of a rule, for the compact list and search. */
+/** One-line plain text of a rule, for the compact list. */
 export function rulePlain(rule: Rule): string {
-  return rule.text.map((s) => {
+  return ruleText(rule).map((s) => {
     if (typeof s === "string") return s;
     switch (s.t) {
       case "ref": return s.label || refCode(s);
       case "item": case "dim": return s.label ?? s.code ?? "";
       case "val": return s.v;
-      case "iter": return `${AXIS_DE[s.axis]} ${s.codes.slice(0, 3).map((c) => AXIS_PREFIX[s.axis] + c).join(", ")}${s.codes.length > 3 ? " …" : ""}`;
+      case "iter": return `${axisWord(s.axis)} ${s.codes.slice(0, 3).map((c) => AXIS_PREFIX[s.axis] + c).join(", ")}${s.codes.length > 3 ? " …" : ""}`;
     }
   }).join("").replace(/\s+/g, " ").trim();
 }
@@ -67,23 +81,23 @@ function segment(s: Segment, hd: RuleHandlers): Node {
   switch (s.t) {
     case "ref": {
       let code = refCode(s);
-      if (s.count) code += ` · ${s.count} Zellen`;
+      if (s.count) code += ` · ${t("r.cells", { n: s.count })}`;
       const varying = (s.vary ?? []).filter((a) => !s[a]);
-      const label = s.label || (varying.length ? `jeweilige ${varying.map((a) => AXIS_DE[a]).join("/")}` : "");
+      const label = s.label || (varying.length ? t("r.each", { a: varying.map(axisWord).join("/") }) : "");
       return h("button", { type: "button", class: `chip${s.table === hd.currentTable ? " local" : ""}`, title: `${code}${label ? " – " + label : ""}`, onclick: () => hd.onRef(s) },
         label || code, label ? h("span", { class: "cc" }, code) : null);
     }
     case "item":
       return h("span", { class: "chip", title: s.code ?? "" }, s.label ?? s.code ?? "?", s.code ? h("span", { class: "cc" }, s.code) : null);
     case "dim":
-      return h("a", { class: "chip dim", href: href({ release: hd.release, page: "dim", id: s.code ?? "" }), title: "Dimension öffnen" },
+      return h("a", { class: "chip", href: href({ release: hd.release, page: "dim", id: s.code ?? "" }), title: t("r.opendim") },
         s.label ?? s.code ?? "?", s.code ? h("span", { class: "cc" }, s.code) : null);
     case "val":
       return h("span", { class: "chip val" }, s.v);
     case "iter": {
       const shown = s.codes.slice(0, 6).map((c) => AXIS_PREFIX[s.axis] + c).join(", ");
       const title = s.codes.map((c, i) => `${AXIS_PREFIX[s.axis]}${c}  ${s.labels[i] ?? ""}`).join("\n");
-      return h("span", { class: "iter", title }, `${AXIS_DE[s.axis]} ${shown}${s.codes.length > 6 ? ", …" : ""}`);
+      return h("span", { class: "iter", title }, `${axisWord(s.axis)} ${shown}${s.codes.length > 6 ? ", …" : ""}`);
     }
   }
 }
@@ -92,31 +106,33 @@ export function sevClass(rule: Rule): string {
   return !rule.active ? "inactive" : rule.severity === "error" ? "error" : "warning";
 }
 export function severityBadge(rule: Rule): HTMLElement {
-  if (!rule.active) return h("span", { class: "badge inactive", title: "In keinem Modul dieses Releases aktiv" }, "inaktiv");
-  return rule.severity === "error" ? h("span", { class: "badge error" }, "Fehler") : h("span", { class: "badge warning" }, "Warnung");
+  if (!rule.active) return h("span", { class: "badge inactive", title: t("r.inactive.tip") }, t("r.inactive"));
+  return rule.severity === "error" ? h("span", { class: "badge error" }, t("r.error")) : h("span", { class: "badge warning" }, t("r.warning"));
 }
 
 function ruleDetail(rule: Rule, hd: RuleHandlers): HTMLElement {
-  const modules = rule.scopes.map((s) => `${s.module} ${s.version}: ${s.severity ?? "–"}${s.from ? ` (ab ${s.from})` : ""}`);
+  const modules = rule.scopes.map((s) => `${s.module} ${s.version}: ${s.severity ?? "–"}${s.from ? ` (${t("t.from", { d: s.from })})` : ""}`);
   const pinned = hd.pinned === rule.code;
+  const pre = rulePre(rule);
+  const notes = ruleNotes(rule);
   return h("div", { class: "rule-detail" },
     h("p", {}, severityBadge(rule), " ", h("span", { class: "muted" }, ruleKind(rule)),
-      rule.aliases.length ? h("span", { class: "muted", title: "Gleiche Formel unter weiterem Code" }, ` · auch ${rule.aliases.join(", ")}`) : null),
-    rule.precondition?.text ? h("p", { class: "precondition" }, rule.precondition.text) : null,
-    h("p", { class: "rule-text" }, rule.complete ? rule.text.map((s) => segment(s, hd)) : h("em", {}, "Für diese Regel gibt es noch keinen Klartext – siehe DPM-XL.")),
-    rule.notes.length ? h("ul", { class: "notes" }, rule.notes.map((n) => h("li", {}, n))) : null,
-    rule.description ? h("p", { class: "hint" }, "EBA-Beschreibung: ", rule.description) : null,
-    rule.error ? h("p", { class: "hint" }, "Fehlermeldung: ", rule.error) : null,
+      rule.aliases.length ? h("span", { class: "muted", title: t("r.alias.tip") }, t("r.also", { c: rule.aliases.join(", ") })) : null),
+    pre ? h("p", { class: "precondition" }, pre) : null,
+    h("p", { class: "rule-text" }, rule.complete ? ruleText(rule).map((s) => segment(s, hd)) : h("em", {}, t("r.notext"))),
+    notes.length ? h("ul", { class: "notes" }, notes.map((n) => h("li", {}, n))) : null,
+    rule.description ? h("p", { class: "hint" }, t("r.desc"), rule.description) : null,
+    rule.error ? h("p", { class: "hint" }, t("r.err"), rule.error) : null,
     h("div", { class: "rule-actions" },
-      h("button", { type: "button", class: `btn small${pinned ? " on" : ""}`, "aria-pressed": String(pinned), onclick: () => hd.onPin(rule), title: "Zellen dieser Regel im Bogen markieren (m)" },
-        pinned ? "Markierung aufheben" : "Im Bogen markieren", h("kbd", {}, "m")),
-      h("button", { type: "button", class: "btn small", onclick: () => hd.onCopyLink(rule) }, "Link kopieren"),
+      h("button", { type: "button", class: `btn small${pinned ? " on" : ""}`, "aria-pressed": String(pinned), onclick: () => hd.onPin(rule), title: t("r.pin.tip") },
+        pinned ? t("r.unpin") : t("r.pin"), h("kbd", {}, "m")),
+      h("button", { type: "button", class: "btn small", onclick: () => hd.onCopyLink(rule) }, t("r.copylink")),
     ),
     h("details", {},
-      h("summary", {}, "DPM-XL und Module"),
+      h("summary", {}, t("r.xl")),
       h("pre", { class: "expr" }, rule.expression),
-      rule.precondition && !rule.precondition.text ? h("pre", { class: "expr" }, `Vorbedingung ${rule.precondition.code}: ${rule.precondition.expression}`) : null,
-      modules.length ? h("ul", { class: "notes" }, modules.map((m) => h("li", {}, m))) : h("p", { class: "hint" }, "Keinem Modul zugeordnet.")),
+      rule.precondition && !pre ? h("pre", { class: "expr" }, t("r.pre", { c: rule.precondition.code, e: rule.precondition.expression })) : null,
+      modules.length ? h("ul", { class: "notes" }, modules.map((m) => h("li", {}, m))) : h("p", { class: "hint" }, t("r.nomodule"))),
   );
 }
 
@@ -149,7 +165,7 @@ export function ruleListKey(key: "next" | "prev" | "toggle" | "pin", hd: RuleHan
 
 export function ruleList(rules: Rule[], hd: RuleHandlers): HTMLElement {
   const host = h("div", { class: "rule-list" });
-  const scopeOf = (r: Rule) => { const t = ruleTables(r); return t.size === 1 && t.has(hd.currentTable) ? "local" : "cross"; };
+  const scopeOf = (r: Rule) => { const ts = ruleTables(r); return ts.size === 1 && ts.has(hd.currentTable) ? "local" : "cross"; };
   const count = (f: (r: Rule) => boolean) => rules.filter(f).length;
 
   const render = () => {
@@ -164,22 +180,22 @@ export function ruleList(rules: Rule[], hd: RuleHandlers): HTMLElement {
     const inactiveN = count((r) => !r.active);
     host.replaceChildren(
       h("div", { class: "rule-filters" },
-        seg(state.sev, [["all", "Alle"], ["error", `Fehler ${count((r) => r.active && r.severity === "error")}`], ["warning", `Warnung ${count((r) => r.active && r.severity !== "error")}`]], (v) => { state.sev = v; }, "Schwere"),
-        seg(state.scope, [["all", "Alle"], ["local", "Nur dieser Bogen"], ["cross", "Bogenübergreifend"]], (v) => { state.scope = v; }, "Reichweite"),
-        inactiveN ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: state.inactive, onchange: (e: Event) => { state.inactive = (e.target as HTMLInputElement).checked; render(); } }), ` ${inactiveN} inaktive zeigen`) : null,
+        seg(state.sev, [["all", t("r.all")], ["error", t("r.errors", { n: count((r) => r.active && r.severity === "error") })], ["warning", t("r.warnings", { n: count((r) => r.active && r.severity !== "error") })]], (v) => { state.sev = v; }, t("r.sev")),
+        seg(state.scope, [["all", t("r.all")], ["local", t("r.local")], ["cross", t("r.cross")]], (v) => { state.scope = v; }, t("r.scope")),
+        inactiveN ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: state.inactive, onchange: (e: Event) => { state.inactive = (e.target as HTMLInputElement).checked; render(); } }), t("r.showinactive", { n: inactiveN })) : null,
       ),
       visible.length ? h("ul", { class: "rules" }, visible.slice(0, state.shown).map((r, i) => {
         const open = state.open.has(r.code);
         return h("li", { class: `${r.code === hd.pinned ? "pinned" : ""}${i === kbIndex ? " kb" : ""}`, "data-rule": r.code,
           onmouseenter: () => hd.onHover(r), onmouseleave: () => hd.onHover(null) },
           h("button", { type: "button", class: "rule-sum", "aria-expanded": String(open), onclick: () => { kbIndex = i; if (open) state.open.delete(r.code); else state.open.add(r.code); render(); } },
-            h("span", { class: `sev ${sevClass(r)}`, title: !r.active ? "inaktiv" : r.severity === "error" ? "Fehler" : "Warnung" }),
+            h("span", { class: `sev ${sevClass(r)}`, title: !r.active ? t("r.inactive") : r.severity === "error" ? t("r.error") : t("r.warning") }),
             h("span", {}, h("span", { class: "code" }, r.code), r.aliases.length ? h("span", { class: "kind" }, ` +${r.aliases.length}`) : null),
             h("span", { class: "kind" }, ruleKind(r)),
             open ? null : h("span", { class: "preview" }, rulePlain(r))),
           open ? ruleDetail(r, hd) : null);
-      })) : h("p", { class: "hint" }, "Keine Regeln für diese Auswahl."),
-      visible.length > state.shown ? h("button", { type: "button", class: "btn small more", onclick: () => { state.shown += PAGE * 2; render(); } }, `${visible.length - state.shown} weitere anzeigen`) : "",
+      })) : h("p", { class: "hint" }, t("r.none")),
+      visible.length > state.shown ? h("button", { type: "button", class: "btn small more", onclick: () => { state.shown += PAGE * 2; render(); } }, t("r.more", { n: num(visible.length - state.shown) })) : "",
     );
   };
   rerender = render;

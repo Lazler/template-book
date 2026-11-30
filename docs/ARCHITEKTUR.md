@@ -96,12 +96,16 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   Zellkoordinaten wie „F 01.01 r0020 c0010“; Index `search.json` je Release, lazy geladen.
 * **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–4, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
   `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter).
-* **Design**: eigene Tokens in `style.css` (warmer Hintergrund, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel
-  oder System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Gelb = Hauptaktion, Orange = Auswahl/Fokus/
-  Links, Blau/Grün/Lila = Herkunft Zeile/Spalte/Blatt, Bernstein = Metrik und markierte Regelzellen. Kontraste AA.
+* **Design**: eigene Tokens in `style.css` (Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
+  System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Petrol = Aktion, Link, Auswahl; Blau/Rosé/Violett
+  = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel); Gelb = Zellen einer markierten Regel.
+  Metrik, Dimension und Schlüssel werden durch Struktur (Abschnitte) unterschieden, nicht durch Farbe. Kontraste AA.
+* **Sprachen**: Deutsch und Englisch (`web/src/i18n.ts`), Sprache vorn in der URL (`#/en/4.2/…`), sonst gespeicherte
+  Wahl oder Browsersprache; umschaltbar im Menü und mit `⇧L`. Die Regel-Klartexte erzeugt der Build in beiden Sprachen
+  (`rule_text.WORDS`, Felder `text`/`notes` je Sprache). EBA-Inhalte (Labels, Definitionen) gibt es nur englisch.
 * **Releases**: Umschalter mit Stichtag und Status; der Wechsel behält die aktuelle Seite.
 * **Datenmodell** und **Dimensionen/Metriken** wie bisher.
-* Später: Release-Vergleich, Instructions-Panel, Englisch als zweite Sprache.
+* Später: Release-Vergleich, Instructions-Panel.
 
 ### GitHub Actions (`.github/workflows/pages.yml`)
 

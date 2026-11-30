@@ -110,6 +110,37 @@ class RuleTextTest(unittest.TestCase):
         self.assertEqual(text(render(build_tree(nodes)).segments),
                          "Wenn <040> nicht leer ist, dann gilt: <021> darf nicht leer sein.")
 
+    def test_english(self):
+        sum_rule = [
+            Node(1, None, "=", 0, False),
+            Node(2, 1, None, 1, True, fallback="0", refs=[cell("F_01.01", "0010", "0010")]),
+            Node(3, 1, "sum", 2, False),
+            Node(4, 3, None, 1, True, refs=[cell("F_01.01", r, "0010") for r in ("0020", "0030")]),
+        ]
+        r = render(build_tree(sum_rule), "en")
+        self.assertEqual(text(r.segments), "<0010/0010> must equal the sum of <0020/0010> and <0030/0010>.")
+        self.assertEqual(r.notes, ["Empty cells count as 0."])
+        cond = [
+            Node(1, None, "if-then-else", 0, False),
+            Node(2, 1, "not", 1, False),
+            Node(3, 2, "isnull", 1, False),
+            Node(4, 3, None, 1, True, refs=[cell("C_27.00", None, "040")]),
+            Node(5, 1, ">=", 2, False),
+            Node(6, 5, None, 1, True, refs=[cell("C_27.00", "0010", "021"), cell("C_27.00", "0020", "021")]),
+            Node(7, 5, None, 2, True, scalar="0"),
+        ]
+        self.assertEqual(text(render(build_tree(cond), "en").segments),
+                         "For each row[0010,0020]: If <040> is not empty, then <021> must not be less than 0.")
+
+    def test_sentence_case(self):
+        nodes = [
+            Node(1, None, "=", 0, False),
+            Node(2, 1, "sum", 1, False),
+            Node(3, 2, None, 1, True, refs=[cell("F_01.01", r, "0010") for r in ("0020", "0030")]),
+            Node(4, 1, None, 2, True, refs=[cell("F_01.01", "0010", "0010")]),
+        ]
+        self.assertTrue(text(render(build_tree(nodes), "en").segments).startswith("The sum of"))
+
     def test_unknown_operator_marks_incomplete(self):
         nodes = [Node(1, None, "get", 0, False), Node(2, 1, None, 1, True, refs=[cell("X_01", "0010", "0010")])]
         self.assertFalse(render(build_tree(nodes)).complete)

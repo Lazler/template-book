@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 // Per-viewer preferences in localStorage (may be unavailable: private mode, blocked storage).
 
 export type Theme = "system" | "light" | "dark";
@@ -24,7 +26,7 @@ export function setTheme(t: Theme): void {
   applyTheme(t);
 }
 
-export const THEME_DE: Record<Theme, string> = { system: "System", light: "Hell", dark: "Dunkel" };
+export const themeName = (th: Theme) => t(th === "system" ? "theme.system" : th === "light" ? "theme.light" : "theme.dark");
 
 export function cycleTheme(): Theme {
   const order: Theme[] = ["system", "light", "dark"];
@@ -50,8 +52,8 @@ export function toast(text: string): void {
 export async function copy(text: string, what: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`${what} kopiert`);
+    toast(t("copied", { w: what }));
   } catch {
-    toast("Kopieren nicht möglich");
+    toast(t("copy.fail"));
   }
 }
