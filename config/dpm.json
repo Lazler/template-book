@@ -1,0 +1,9 @@
+{
+  "templates": ["F_01.01", "C_01.00", "F_32.01"],
+  "releases": [
+    {
+      "code": "4.2",
+      "url": "https://www.eba.europa.eu/sites/default/files/2025-11/d67068fe-6327-4890-9163-3a9fcdabb58f/DPM2%20Database_v%204_2_20251125.zip"
+    }
+  ]
+}
