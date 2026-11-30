@@ -106,7 +106,8 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 Allgemein:
 
 * Template-Codes mit Unterstrich: `F_01.01`, `C_01.00`. Es gibt Varianten, z. B. `F_01.01.dp`.
-* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**.
+* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**. `build_site.py --release 4.1` baut einen älteren Stand; `config/dpm.json` listet unter `builds`, welche gebaut werden (aktuell alle fünf, zusammen ca. 285 MB, ca. 3 min).
+* Codes: Bis 3.5 klassische DPM-Codes (`mi53`, `BAS`, `eba_BA:x6`), ab 4.0 die `q`-Codes (`qCCB`, `eba_qFI:qx2074`). Stabil über Releases ist die `VariableID` – Grundlage für den Release-Vergleich.
 * Release 4.2 hat `Status = 'validation'` (nicht `released`) – im Frontend kennzeichnen.
 * Access-Booleans sind `0` / `-1`.
 

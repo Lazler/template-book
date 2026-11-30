@@ -101,7 +101,8 @@ export async function modelPage(index: ReleaseIndex): Promise<HTMLElement> {
     ),
     h("p", {}, h("strong", {}, "Codes lesen: "), h("code", {}, "eba_qAI:qx2017"), " heißt „Domäne ", h("code", {}, "qAI"), ", Member ", h("code", {}, "qx2017"), "“. ",
       "Dimensionen und Metriken haben kurze Codes wie ", h("code", {}, "qAFF"), " oder ", h("code", {}, "qCCB"), ". Die ",
-      h("code", {}, "q"), "-Codes stammen aus dem Remodeling in Release 4.2; frühere Releases verwenden andere Codes."),
+      h("code", {}, "q"), "-Codes gibt es seit Release 4.0. Bis 3.5 hießen dieselben Konzepte anders (z. B. Metrik ", h("code", {}, "mi53"),
+      " statt ", h("code", {}, "qCCB"), "). Über Releases hinweg stabil ist die ", h("em", {}, "Variable"), " (Datenpunkt-ID) – wähle oben ein anderes Release, um es zu vergleichen."),
 
     h("h2", {}, "Wie eine Zelle ihre Bedeutung bekommt"),
     h("p", {}, "Jede Zeile, jede Spalte und ggf. jedes Blatt eines Bogens trägt einen Teil der Koordinate. Die Zelle ist die Vereinigung davon. ",

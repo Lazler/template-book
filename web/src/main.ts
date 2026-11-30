@@ -21,7 +21,8 @@ function shell(index: ReleaseIndex, route: Route, main: HTMLElement): HTMLElemen
   return [
     h("header", { class: "top" },
       h("a", { class: "brand", href: href({ release: rel, page: "home" }) }, "template-book"),
-      h("select", { "aria-label": "Release", onchange: (e: Event) => go({ release: (e.target as HTMLSelectElement).value, page: "home" }) },
+      // switching release keeps the current page (template, cell, dimension …) where it exists
+      h("select", { "aria-label": "Release", onchange: (e: Event) => go({ ...route, release: (e.target as HTMLSelectElement).value }) },
         releases.map((r) => h("option", { value: r, selected: r === rel }, `Release ${r}`))),
       index.status !== "released" ? h("span", { class: "badge warning", title: `Status laut EBA: ${index.status}` }, index.status) : null,
       h("nav", { class: "mainnav" }, nav("home", "Bögen"), nav("model", "Datenmodell"), nav("dims", "Dimensionen"), nav("metrics", "Metriken")),
@@ -35,6 +36,10 @@ function shell(index: ReleaseIndex, route: Route, main: HTMLElement): HTMLElemen
     ),
     main,
   ];
+}
+
+function missing(text: string, index: ReleaseIndex): HTMLElement {
+  return h("main", { class: "page" }, h("p", { class: "notice" }, text, " ", h("a", { href: href({ release: index.release, page: "home" }) }, "Zur Übersicht")));
 }
 
 async function onRoute(): Promise<void> {
@@ -54,11 +59,11 @@ async function onRoute(): Promise<void> {
     switch (route.page) {
       case "model": main = await modelPage(index); break;
       case "dims": main = await dimsPage(index); document.title = "Dimensionen · template-book"; break;
-      case "dim": main = await dimPage(index, route.id ?? ""); break;
+      case "dim": main = await dimPage(index, route.id ?? "").catch(() => missing(`Die Dimension ${route.id} wird in Release ${index.release} nicht verwendet.`, index)); break;
       case "metrics": main = await metricsPage(index); document.title = "Metriken · template-book"; break;
-      case "metric": main = await metricPage(index, route.id ?? ""); break;
+      case "metric": main = await metricPage(index, route.id ?? "").catch(() => missing(`Die Metrik ${route.id} wird in Release ${index.release} nicht verwendet.`, index)); break;
       case "template":
-        if (!index.templates.some((t) => t.code === route.id)) { main = h("main", { class: "page" }, h("p", { class: "notice" }, `Bogen ${route.id} gibt es in Release ${index.release} nicht.`)); break; }
+        if (!index.templates.some((t) => t.code === route.id)) { main = missing(`Den Bogen ${tcode(route.id ?? "")} gibt es in Release ${index.release} nicht.`, index); break; }
         main = await templatePage(route, index, go);
         break;
       default: main = homePage(index); document.title = "template-book";

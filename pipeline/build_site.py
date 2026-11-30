@@ -334,11 +334,17 @@ def main() -> int:
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"])
     ap.add_argument("--tables", nargs="+", help="only these templates (overrides --frameworks)")
+    ap.add_argument("--release", help="release code to build, e.g. 4.1 (default: the database's current release)")
     args = ap.parse_args()
 
     con = connect(args.parquet_dir)
     prepare_rule_tables(con)
-    release = rows(con, "SELECT ReleaseID, Code, Date, Status FROM Release WHERE IsCurrent <> 0")[0]
+    current = rows(con, "SELECT Code FROM Release WHERE IsCurrent <> 0")[0]["Code"]
+    found = rows(con, "SELECT ReleaseID, Code, Date, Status FROM Release WHERE Code = ?", [args.release or current])
+    if not found:
+        known = [r["Code"] for r in rows(con, "SELECT Code FROM Release ORDER BY ReleaseID")]
+        raise SystemExit(f"release {args.release} not in this database (has {', '.join(known)})")
+    release = found[0]
     rel, rel_code = release["ReleaseID"], release["Code"]
     out = args.out_dir / rel_code
     lk = Lookups(con, rel)
@@ -403,8 +409,9 @@ def main() -> int:
         "modules": sorted(modules.values(), key=lambda m: (fw_order.index(m["framework"]), m["module"])),
         "templates": index, **stats,
     }, pretty=True)
-    releases = sorted(p.name for p in args.out_dir.iterdir() if (p / "index.json").exists())
-    write_json(args.out_dir / "releases.json", {"current": rel_code, "releases": releases})
+    releases = sorted((p.name for p in args.out_dir.iterdir() if (p / "index.json").exists()),
+                      key=lambda c: [int(x) if x.isdigit() else x for x in c.split(".")])
+    write_json(args.out_dir / "releases.json", {"current": current if current in releases else rel_code, "releases": releases})
     print(f"{len(index)} templates, {stats['dimensions']} dimensions, {stats['metrics']} metrics")
     return 0
 
