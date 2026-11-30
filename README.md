@@ -10,7 +10,7 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
 
-Stand: alle 342 FINREP- und COREP-Bögen aus Release 4.2, mit Erklärseite zum Datenmodell sowie Verzeichnis der Dimensionen und Metriken.
+Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K) und Tastaturbedienung (?).
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)

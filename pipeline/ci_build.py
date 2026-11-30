@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Download, export and build every release listed in config/dpm.json.
 
+Each entry names one database download; its optional "builds" list says which releases
+contained in that database are built (a DPM 2.0 database carries several releases).
+
     python pipeline/ci_build.py                 # uses ./data as work dir, writes web/public/data
     python pipeline/ci_build.py --data /tmp/dpm
 
@@ -56,7 +59,10 @@ def main() -> int:
         else:
             print(f"[{rel['code']}] using existing export in {parquet}")
         selection = ["--tables", *cfg["templates"]] if cfg.get("templates") else ["--frameworks", *cfg["frameworks"]]
-        subprocess.run([sys.executable, str(HERE / "build_site.py"), str(parquet), str(args.out), *selection], check=True)
+        # one DPM 2.0 database contains several releases (versioned rows); build each one listed
+        for code in rel.get("builds", [rel["code"]]):
+            subprocess.run([sys.executable, str(HERE / "build_site.py"), str(parquet), str(args.out), *selection,
+                            "--release", code], check=True)
     return 0
 
 
