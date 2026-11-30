@@ -1,0 +1,6 @@
+# downloaded / generated data
+data/
+*.accdb
+*.zip
+*.duckdb
+__pycache__/
