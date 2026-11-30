@@ -1,0 +1,160 @@
+// Command palette (Ctrl/⌘ K or /): one search over templates, row and column labels, dimensions,
+// members, metrics and rule codes; a typed cell coordinate opens the cell directly.
+import { getJSON, tcode, type Route } from "./data";
+import { h } from "./dom";
+import type { DimIndexEntry, MetricIndexEntry, ReleaseIndex } from "./types";
+
+interface SearchIndex { h: [string, "r" | "c" | "s", string, string][]; m: [string, string | null, string][]; r: [string, string[]][] }
+interface Result { group: string; main: string; side?: string; route?: Route; run?: () => void }
+export interface Command { label: string; keys?: string; run: () => void }
+
+const GROUPS = ["Zelle", "Bögen", "Zeilen & Spalten", "Dimensionen", "Member", "Metriken", "Regeln", "Befehle"];
+const LIMIT = 8;
+
+function norm(s: string): string { return s.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim(); }
+
+/** "F 01.01 r0020 c0010", "{F_01.01, r0020, c0010}", "c 07.00.a r70 c10" */
+function parseCoordinate(q: string, index: ReleaseIndex): Route | null {
+  const m = q.match(/\b([a-z])[\s_]?(\d{2}\.\d{2}(?:\.[a-z0-9]+)*)\b[\s,]*(?:r\s?(\d{1,4}|\*))?[\s,]*(?:c\s?(\d{1,4}))?[\s,]*(?:s\s?(\d{1,4}))?/i);
+  if (!m) return null;
+  const code = `${m[1].toUpperCase()}_${m[2]}`;
+  const t = index.templates.find((x) => x.code.toLowerCase() === code.toLowerCase());
+  if (!t || (!m[3] && !m[4])) return null;
+  const pad = (v?: string) => (v && v !== "*" ? v.padStart(v.length <= 3 ? 4 : v.length, "0") : v === "*" ? "" : undefined);
+  return { release: index.release, page: "template", id: t.code, row: pad(m[3]), col: pad(m[4]), sheet: pad(m[5]) };
+}
+
+function highlight(text: string, terms: string[]): (Node | string)[] {
+  if (!terms.length) return [text];
+  const lower = text.toLowerCase();
+  const marks: [number, number][] = [];
+  for (const t of terms) { const i = lower.indexOf(t); if (i >= 0) marks.push([i, i + t.length]); }
+  marks.sort((a, b) => a[0] - b[0]);
+  const out: (Node | string)[] = [];
+  let pos = 0;
+  for (const [a, b] of marks) { if (a < pos) continue; out.push(text.slice(pos, a), h("mark", {}, text.slice(a, b))); pos = b; }
+  out.push(text.slice(pos));
+  return out;
+}
+
+export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, commands: Command[]): Promise<void> {
+  if (document.querySelector(".overlay")) return;
+  const rel = index.release;
+  const restore = document.activeElement as HTMLElement | null;
+  const input = h("input", { type: "text", placeholder: "Bogen, Zeile, Dimension, Member, Regel oder „F 01.01 r0020 c0010“ …", "aria-label": "Suche", autocomplete: "off", spellcheck: "false" });
+  const list = h("div", { class: "dialog-body", role: "listbox", id: "pal-list" });
+  const status = h("span", { class: "hint" }, "");
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Suche und Befehle",
+    onclick: (e: Event) => { if (e.target === overlay) close(); } },
+    h("div", { class: "dialog" },
+      h("div", { class: "dialog-head" }, h("span", { "aria-hidden": "true" }, "⌕"), input, h("kbd", {}, "Esc")),
+      list,
+      h("div", { class: "dialog-foot" }, h("span", {}, h("kbd", {}, "↑"), " ", h("kbd", {}, "↓"), " wählen"), h("span", {}, h("kbd", {}, "↵"), " öffnen"), status)));
+  document.body.appendChild(overlay);
+  input.focus();
+
+  let data: { s: SearchIndex; dims: DimIndexEntry[]; mets: MetricIndexEntry[] } | null = null;
+  let results: Result[] = [];
+  let active = 0;
+  const close = () => { overlay.remove(); restore?.focus?.(); };
+
+  const run = (r: Result | undefined) => {
+    if (!r) return;
+    close();
+    if (r.route) go(r.route);
+    else r.run?.();
+  };
+
+  const render = () => {
+    const q = norm(input.value);
+    const terms = q.split(" ").filter(Boolean);
+    const hit = (s: string) => { const n = norm(s); return terms.every((t) => n.includes(t)); };
+    results = [];
+    const coord = parseCoordinate(input.value, index);
+    if (coord) results.push({ group: "Zelle", main: `Zelle öffnen: {${tcode(coord.id!)}${coord.row !== undefined ? `, r${coord.row || "*"}` : ""}${coord.col ? `, c${coord.col}` : ""}}`, route: coord });
+    const push = (group: string, items: Result[]) => results.push(...items.slice(0, q ? LIMIT : 4));
+    if (terms.length) {
+      push("Bögen", index.templates.filter((t) => hit(`${t.code} ${t.name}`))
+        .sort((a, b) => Number(!norm(a.code).startsWith(terms[0])) - Number(!norm(b.code).startsWith(terms[0])))
+        .map((t) => ({ group: "Bögen", main: `${tcode(t.code)} ${t.name}`, side: t.frameworks.join(", "), route: { release: rel, page: "template", id: t.code } })));
+      if (data) {
+        push("Zeilen & Spalten", data.s.h.filter(([, , , label]) => hit(label)).map(([t, ax, code, label]) => ({
+          group: "Zeilen & Spalten", main: label, side: `${tcode(t)} ${ax}${code}`, route: { release: rel, page: "template", id: t, hdr: ax + code } })));
+        push("Dimensionen", data.dims.filter((d) => hit(`${d.code} ${d.label ?? ""}`)).map((d) => ({
+          group: "Dimensionen", main: d.label ?? d.code, side: d.code, route: { release: rel, page: "dim", id: d.code } })));
+        push("Member", data.s.m.filter(([code, label]) => hit(`${code} ${label ?? ""}`)).map(([code, label, dim]) => ({
+          group: "Member", main: label ?? code, side: `${code} · ${dim}`, route: { release: rel, page: "dim", id: dim } })));
+        push("Metriken", data.mets.filter((m) => hit(`${m.code} ${m.label ?? ""}`)).map((m) => ({
+          group: "Metriken", main: m.label ?? m.code, side: m.code, route: { release: rel, page: "metric", id: m.code } })));
+        push("Regeln", data.s.r.filter(([code]) => norm(code).includes(q.replace(/ /g, ""))).flatMap(([code, tables]) => tables.slice(0, 3).map((t) => ({
+          group: "Regeln", main: code, side: `in ${tcode(t)}`, route: { release: rel, page: "template", id: t, rule: code } as Route }))));
+      }
+    }
+    push("Befehle", commands.filter((c) => !terms.length || hit(c.label)).map((c) => ({ group: "Befehle", main: c.label, side: c.keys, run: c.run })));
+    active = Math.min(active, Math.max(0, results.length - 1));
+    status.textContent = data || !terms.length ? `${results.length} Treffer` : "Suchindex wird geladen …";
+    list.replaceChildren(...GROUPS.flatMap((g) => {
+      const items = results.map((r, i) => [r, i] as const).filter(([r]) => r.group === g);
+      if (!items.length) return [];
+      return [h("div", { class: "res-group" }, g), ...items.map(([r, i]) =>
+        h("div", { class: `res${i === active ? " active" : ""}`, role: "option", id: `pal-${i}`, "aria-selected": String(i === active),
+          onmousemove: () => { if (active !== i) { active = i; render(); } }, onclick: () => run(r) },
+          h("span", { class: "main" }, ...highlight(r.main, terms)), r.side ? h("span", { class: "side" }, r.side) : null))];
+    }));
+    input.setAttribute("aria-activedescendant", `pal-${active}`);
+    list.querySelector(".res.active")?.scrollIntoView({ block: "nearest" });
+  };
+
+  input.addEventListener("input", () => { active = 0; render(); });
+  overlay.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(results.length - 1, active + 1); render(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); render(); }
+    else if (e.key === "Enter") { e.preventDefault(); run(results[active]); }
+  });
+  render();
+  try {
+    const [s, dims, mets] = await Promise.all([
+      getJSON<SearchIndex>(`${rel}/search.json`), getJSON<DimIndexEntry[]>(`${rel}/dictionary/dimensions.json`), getJSON<MetricIndexEntry[]>(`${rel}/dictionary/metrics.json`)]);
+    data = { s, dims, mets };
+    if (document.body.contains(overlay)) render();
+  } catch {
+    status.textContent = "Suchindex nicht verfügbar – nur Bögen und Befehle";
+  }
+}
+
+// ---------------------------------------------------------------- help
+
+export const SHORTCUTS: [string, [string, string[]][]][] = [
+  ["Überall", [
+    ["Suche und Befehle", ["Strg/⌘", "K"]], ["Suche (alternativ)", ["/"]], ["Diese Hilfe", ["?"]],
+    ["Bögen · Datenmodell · Dimensionen · Metriken", ["1", "2", "3", "4"]],
+    ["Design wechseln (System/Hell/Dunkel)", ["⇧", "D"]], ["Vorheriges / nächstes Release", [",", "."]], ["Schließen / Auswahl aufheben", ["Esc"]],
+  ]],
+  ["Im Bogen", [
+    ["In die Tabelle springen", ["g"]], ["Zelle wechseln", ["←", "↑", "→", "↓"]], ["10 Zeilen", ["Bild↑", "Bild↓"]], ["Zeilenanfang / -ende", ["Pos1", "Ende"]],
+    ["Vorheriges / nächstes Blatt", ["[", "]"]], ["Panel ein-/ausblenden", ["p"]], ["Reiter Datenpunkt / Regeln", ["d", "r"]],
+    ["Koordinate kopieren", ["c"]], ["Link kopieren", ["l"]],
+  ]],
+  ["Regeln", [
+    ["Nächste / vorige Regel", ["j", "k"]], ["Regel auf-/zuklappen", ["o"]], ["Regel im Bogen markieren", ["m"]],
+  ]],
+];
+
+export function openHelp(): void {
+  if (document.querySelector(".overlay")) return;
+  const restore = document.activeElement as HTMLElement | null;
+  const closeBtn = h("button", { type: "button", class: "icon-btn", "aria-label": "Schließen" }, "✕");
+  const overlay = h("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Tastaturkürzel" },
+    h("div", { class: "dialog" },
+      h("div", { class: "dialog-head" }, h("strong", { style: "flex:1" }, "Tastaturkürzel"), closeBtn),
+      h("div", { class: "dialog-body" }, h("div", { class: "help-grid" },
+        SHORTCUTS.map(([group, items]) => [h("h4", {}, group),
+          items.map(([what, keys]) => [h("span", {}, what), h("span", { class: "keys" }, keys.map((k) => h("kbd", {}, k)))])])))));
+  const close = () => { overlay.remove(); restore?.focus?.(); };
+  closeBtn.addEventListener("click", close);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  overlay.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "?") { e.preventDefault(); close(); } });
+  document.body.appendChild(overlay);
+  closeBtn.focus();
+}

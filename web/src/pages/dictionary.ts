@@ -61,7 +61,7 @@ export async function metricsPage(index: ReleaseIndex): Promise<HTMLElement> {
     body.replaceChildren(...rows.map((m) => h("tr", {},
       h("td", {}, h("a", { href: href({ release: rel, page: "metric", id: m.code }) }, m.label ?? m.code), h("br"), h("code", {}, m.code)),
       h("td", {}, m.datatype ?? "–"),
-      h("td", {}, m.period ? PERIOD_DE[m.period] ?? m.period : "–"),
+      h("td", {}, m.period ? PERIOD_DE[m.period[0].toUpperCase() + m.period.slice(1).toLowerCase()] ?? m.period : "–"),
       h("td", { class: "num" }, String(m.templates)),
       h("td", { class: "num" }, m.cells.toLocaleString("de-DE")),
       h("td", {}, m.frameworks.join(", ")),
@@ -94,14 +94,13 @@ function usageSection(index: ReleaseIndex, usage: Usage[], memberLabel?: (code: 
       return h("details", { class: "usage", open: list.length <= 15 },
         h("summary", {}, `${fw}: ${list.length} Bögen, ${list.reduce((s, u) => s + u.count, 0).toLocaleString("de-DE")} Zellen`),
         h("ul", { class: "tlist" }, list.map((u) => h("li", {},
-          h("a", { href: href({ release: rel, page: "template", id: u.template }) }, h("span", { class: "tcode" }, tcode(u.template)), " ", u.name ?? ""),
+          h("a", { class: "tl", href: href({ release: rel, page: "template", id: u.template }) }, h("span", { class: "tcode" }, tcode(u.template)), h("span", { class: "tname" }, u.name ?? "")),
           h("span", { class: "meta" }, `${u.count} Zellen`),
           h("div", { class: "cells" },
             u.cells.map(([key, mem]) => {
               const [r, c, s] = key.split("|");
               const label = `${r ? "r" + r : "r*"} ${"c" + c}${s ? " s" + s : ""}`;
-              return h("a", { class: "chip ref", href: cellHref(rel, u.template, key), title: mem ? memberLabel?.(mem) ?? mem : "" },
-                h("span", { class: "chip-code" }, label));
+              return h("a", { class: "chip mono", href: cellHref(rel, u.template, key), title: mem ? memberLabel?.(mem) ?? mem : "" }, label);
             }),
             u.count > u.cells.length ? h("span", { class: "muted" }, ` … und ${u.count - u.cells.length} weitere`) : null),
         ))));
@@ -163,7 +162,7 @@ export async function metricPage(index: ReleaseIndex, code: string): Promise<HTM
     m.description ? h("blockquote", {}, m.description) : null,
     h("div", { class: "facts" },
       h("div", {}, h("span", { class: "k" }, "Datentyp"), h("span", { class: "v" }, m.datatype ?? "–")),
-      h("div", {}, h("span", { class: "k" }, "Periode"), h("span", { class: "v" }, m.period ? PERIOD_DE[m.period] ?? m.period : "–")),
+      h("div", {}, h("span", { class: "k" }, "Periode"), h("span", { class: "v" }, m.period ? PERIOD_DE[m.period[0].toUpperCase() + m.period.slice(1).toLowerCase()] ?? m.period : "–")),
       h("div", {}, h("span", { class: "k" }, "Bögen"), h("span", { class: "v" }, String(m.usage.length))),
       h("div", {}, h("span", { class: "k" }, "Zellen"), h("span", { class: "v" }, m.usage.reduce((s, u) => s + u.count, 0).toLocaleString("de-DE"))),
     ),

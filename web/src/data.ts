@@ -39,13 +39,23 @@ export interface Route {
   sheet?: string;
   /** selected header: axis letter (r|c|s) + code */
   hdr?: string;
+  /** query: highlighted ("pinned") rule on a template page */
+  rule?: string;
+  /** query: overview filters */
+  fw?: string;
+  mod?: string;
 }
+
+export interface ReleaseInfo { code: string; date: string; status: string; from: string | null }
+export const loadReleases = () => getJSON<{ current: string; releases: ReleaseInfo[] }>("releases.json");
 
 const KEYWORDS: Record<string, Page> = { modell: "model", dimensionen: "dims", dim: "dim", metriken: "metrics", metrik: "metric" };
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  const r: Route = { release: parts[0], page: "home" };
+  const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const q = new URLSearchParams(query);
+  const r: Route = { release: parts[0], page: "home", rule: q.get("regel") ?? undefined, fw: q.get("rahmenwerk") ?? undefined, mod: q.get("modul") ?? undefined };
   const second = parts[1];
   if (!second) return r;
   if (second in KEYWORDS) {
@@ -80,7 +90,12 @@ export function href(r: Route): string {
       if (r.hdr) parts.push("h" + r.hdr);
       break;
   }
-  return "#/" + parts.map(encodeURIComponent).join("/");
+  const q = new URLSearchParams();
+  if (r.page === "template" && r.rule) q.set("regel", r.rule);
+  if (r.page === "home" && r.fw) q.set("rahmenwerk", r.fw);
+  if (r.page === "home" && r.mod) q.set("modul", r.mod);
+  const qs = q.toString();
+  return "#/" + parts.map(encodeURIComponent).join("/") + (qs ? "?" + qs : "");
 }
 
 /** Link to a cell given as "<row>|<col>|<sheet>". */
@@ -90,3 +105,11 @@ export function cellHref(release: string, table: string, key: string): string {
 }
 
 export const tcode = (code: string) => code.replace("_", " ");
+
+export const STATUS_DE: Record<string, string> = { released: "final", validation: "in Abnahme" };
+
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  return d && m ? `${d}.${m}.${y}` : iso;
+}

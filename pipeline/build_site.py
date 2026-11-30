@@ -361,9 +361,24 @@ def main() -> int:
     fw_sel = None if args.tables else args.frameworks
     in_scope = (lambda m: m["framework"] in fw_sel) if fw_sel else (lambda m: True)
     index, frameworks_of, names = [], {}, {}
+    # global search: header labels, members, rule codes (written to search.json)
+    s_headers: list = []
+    s_members: dict[str, list] = {}
+    s_rules: dict[str, set] = defaultdict(set)
     for n, tv in enumerate(templates, 1):
         t = builder.build(tv)
         write_json(out / "templates" / f"{t['code']}.json", t)
+        for axis, letter in (("Y", "r"), ("X", "c"), ("Z", "s")):
+            for hd in t["axes"][axis]:
+                if hd["label"]:
+                    s_headers.append([t["code"], letter, hd["code"], hd["label"]])
+        for r in t["rules"]:
+            for code in [r["code"], *r["aliases"]]:
+                s_rules[code].add(t["code"])
+        for cell in t["cells"].values():
+            for dcode, mcode, _src in (cell["dp"] or {}).get("d", []):
+                if mcode not in s_members:
+                    s_members[mcode] = [mcode, t["dict"]["members"].get(mcode), dcode]
         fws = [f for f in (fw_sel or sorted({m["framework"] for m in t["modules"]})) if any(m["framework"] == f for m in t["modules"])]
         frameworks_of[t["code"]], names[t["code"]] = fws, t["name"]
         for key, cell in t["cells"].items():
@@ -395,6 +410,11 @@ def main() -> int:
             print(f"warning: no property for {kind} {code}", file=sys.stderr)
             del usage[kind][code]
     stats = build_dictionary(con, lk, rel, usage, out / "dictionary", frameworks_of, names)
+    write_json(out / "search.json", {
+        "h": s_headers,
+        "m": sorted(s_members.values()),
+        "r": sorted([code, sorted(ts)] for code, ts in s_rules.items()),
+    })
 
     modules = {}
     for tv in templates:
@@ -409,9 +429,16 @@ def main() -> int:
         "modules": sorted(modules.values(), key=lambda m: (fw_order.index(m["framework"]), m["module"])),
         "templates": index, **stats,
     }, pretty=True)
-    releases = sorted((p.name for p in args.out_dir.iterdir() if (p / "index.json").exists()),
-                      key=lambda c: [int(x) if x.isdigit() else x for x in c.split(".")])
-    write_json(args.out_dir / "releases.json", {"current": current if current in releases else rel_code, "releases": releases})
+    # releases.json: every built release with date, status and first reference date of its modules
+    infos = []
+    for p in args.out_dir.iterdir():
+        if (p / "index.json").exists():
+            ix = json.loads((p / "index.json").read_text())
+            froms = sorted(m["from"] for m in ix.get("modules", []) if m.get("from"))
+            infos.append({"code": ix["release"], "date": ix["date"], "status": ix["status"], "from": froms[-1] if froms else None})
+    infos.sort(key=lambda r: [int(x) if x.isdigit() else x for x in r["code"].split(".")])
+    codes = [r["code"] for r in infos]
+    write_json(args.out_dir / "releases.json", {"current": current if current in codes else rel_code, "releases": infos}, pretty=True)
     print(f"{len(index)} templates, {stats['dimensions']} dimensions, {stats['metrics']} metrics")
     return 0
 

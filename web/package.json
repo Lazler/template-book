@@ -11,5 +11,9 @@
   "devDependencies": {
     "typescript": "5.6.3",
     "vite": "5.4.11"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@fontsource/ibm-plex-sans": "^5.1.0"
   }
 }

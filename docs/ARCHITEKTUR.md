@@ -82,16 +82,26 @@ Warum JSON statt DuckDB-WASM im Browser?
 
 Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 
-* **Übersicht** (`#/4.2`): FINREP und COREP mit Teilbögen, Modulfilter und Suche.
+* **Übersicht** (`#/4.2`, Filter `?rahmenwerk=FINREP&modul=FINREP9`): FINREP und COREP mit Teilbögen und Suche.
 * **Bogen** (`#/4.2/F_01.01`): Spaltenköpfe mehrstufig wie in den EBA-Templates, Einrückung nach Hierarchie,
-  gesperrte Zellen schraffiert, Blätter als Reiter, offene Zeilen als „jede gemeldete Zeile“ mit Schlüsselspalten.
-  Klick auf eine Zeilen- oder Spaltenbeschriftung zeigt, was sie festlegt (inkl. Oberposten).
-* **Zellen-Panel** (`#/4.2/F_01.01/r0020/c0010`): Datenpunkt = Metrik + Dimensionen (+ Schlüssel), jeweils mit
-  Herkunft (Zeile, Spalte, Blatt, Bogen) und EBA-Definition; darunter die Regeln mit Severity, Klartext und DPM-XL.
-* **Datenmodell** (`#/4.2/modell`): Erklärseite mit live aus den Daten erzeugten Beispielen.
-* **Dimensionen / Metriken** (`#/4.2/dimensionen`, `#/4.2/dim/qBBF`, `#/4.2/metriken`, `#/4.2/metrik/qCCB`):
-  Domäne, alle Member mit Nutzung und Definition, Verwendung in Bögen mit Links auf die Zellen.
-* Später: Release-Vergleich, Instructions-Panel, Suche über Datenpunkte.
+  gesperrte Zellen schraffiert, Blätter als Reiter, offene Zeilen mit Schlüsselspalten. Die Ansicht bleibt beim
+  Zellwechsel stehen (nur Auswahl und Panel werden aktualisiert) – wichtig für Bögen mit Tausenden Zellen.
+  Tabelle mit einem Tab-Stopp und Pfeiltasten-Navigation; unterstrichene Beschriftungen öffnen, was eine
+  Zeile/Spalte festlegt.
+* **Panel** mit Reitern „Datenpunkt“ (Metrik + Dimensionen + Schlüssel mit Herkunft und EBA-Definition) und
+  „Regeln“ (kompakte, filterbare Liste: Schwere, nur dieser Bogen / bogenübergreifend, inaktive; Details bei Bedarf).
+  Regeln lassen sich „im Bogen markieren“ (`?regel=v0763_m`), dann sind ihre Zellen hervorgehoben. Einklappbar (`p`),
+  auf dem Handy ein Bottom-Sheet.
+* **Suche** (`Strg K` oder `/`): Bögen, Zeilen- und Spaltenlabels, Dimensionen, Member, Metriken, Regelcodes und
+  Zellkoordinaten wie „F 01.01 r0020 c0010“; Index `search.json` je Release, lazy geladen.
+* **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–4, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
+  `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter).
+* **Design**: eigene Tokens in `style.css` (warmer Hintergrund, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel
+  oder System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Gelb = Hauptaktion, Orange = Auswahl/Fokus/
+  Links, Blau/Grün/Lila = Herkunft Zeile/Spalte/Blatt, Bernstein = Metrik und markierte Regelzellen. Kontraste AA.
+* **Releases**: Umschalter mit Stichtag und Status; der Wechsel behält die aktuelle Seite.
+* **Datenmodell** und **Dimensionen/Metriken** wie bisher.
+* Später: Release-Vergleich, Instructions-Panel, Englisch als zweite Sprache.
 
 ### GitHub Actions (`.github/workflows/pages.yml`)
 

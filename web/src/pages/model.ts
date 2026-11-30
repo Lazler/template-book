@@ -26,21 +26,21 @@ function example(rel: string, t: Template, key: string, title: string, text: (No
     const seen = new Set<string>();
     const adds = hdrs.flatMap((x) => x.adds).filter(([d]) => !seen.has(d) && !!seen.add(d));
     return [
-      metric ? h("li", { class: "tok metric" }, "Metrik: ", t.dict.metrics[metric]?.label ?? metric) : null,
-      adds.map(([d, m]) => h("li", { class: "tok dims" }, `${t.dict.dims[d] ?? d} = ${t.dict.members[m] ?? m}`)),
+      metric ? h("li", { class: "m" }, "Metrik: ", t.dict.metrics[metric]?.label ?? metric) : null,
+      adds.map(([d, m]) => h("li", { class: "d" }, `${t.dict.dims[d] ?? d} = ${t.dict.members[m] ?? m}`)),
       !metric && !adds.length ? h("li", { class: "muted" }, "nichts") : null,
     ];
   };
-  const tag = (s: Source) => h("span", { class: `src-tag src-${s ?? "none"}` }, SRC_DE[s ?? "none"]);
-  return h("section", { class: "example" },
+  const tag = (s: Source) => h("span", { class: `pill ${s ?? "none"}` }, SRC_DE[s ?? "none"]);
+  return h("section", { class: "example card" },
     h("h3", {}, title),
     h("p", {}, ...text),
     h("div", { class: "compose-grid" },
-      h("div", { class: "box src-row-box" },
+      h("div", { class: "box row" },
         h("p", { class: "box-title" }, `Zeile r${r} (inkl. Oberposten)`), h("p", { class: "box-label" }, row?.label ?? ""),
         h("ul", {}, contrib(withAncestors(t.axes.Y, row)))),
       h("div", { class: "op" }, "+"),
-      h("div", { class: "box src-col-box" },
+      h("div", { class: "box col" },
         h("p", { class: "box-title" }, `Spalte c${c} (inkl. Oberspalten)`), h("p", { class: "box-label" }, col?.label ?? ""),
         h("ul", {}, contrib(withAncestors(t.axes.X, col)))),
       h("div", { class: "op" }, "="),
@@ -73,9 +73,9 @@ export async function modelPage(index: ReleaseIndex): Promise<HTMLElement> {
       "Ein Meldebogen ist nur eine Sicht darauf – ein Formular über einem vieldimensionalen Würfel. ",
       "Jede Zelle eines Bogens ist ein Datenpunkt, und jeder Datenpunkt ist eindeutig beschrieben durch:"),
     h("p", { class: "big-formula" },
-      h("span", { class: "tok metric" }, "Metrik"), " + { ",
-      h("span", { class: "tok dims" }, "Dimension = Member"), ", ",
-      h("span", { class: "tok dims" }, "Dimension = Member"), ", … }"),
+      h("span", { class: "pill metric" }, "Metrik"), "+ {",
+      h("span", { class: "pill table" }, "Dimension = Member"), ",",
+      h("span", { class: "pill table" }, "Dimension = Member"), ", … }"),
     h("p", {}, "Zeilen- und Spaltentexte sind dabei nur Beschriftungen. Die eigentliche Bedeutung steckt in diesen Koordinaten – sie sind es, die in einer XBRL-Meldung übertragen und von Validierungsregeln geprüft werden."),
 
     h("h2", {}, "Die Bausteine"),
