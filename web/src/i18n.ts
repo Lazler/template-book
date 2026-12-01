@@ -139,6 +139,14 @@ const de = {
   "hi.tree": "Hierarchie", "hi.subset": "Teilmenge", "hi.items": "{n} Member", "hi.hint": "„= Summe“: der Posten entspricht der Summe seiner Unterposten (Grundlage der Hierarchie-Regeln). „+“/„−“: Vorzeichen, mit dem ein Unterposten in die Summe eingeht.",
   "hi.sum": "= Summe", "hi.ge": "≥ Summe", "hi.le": "≤ Summe", "hi.none": "Für diese Domäne sind keine Hierarchien hinterlegt.", "hi.show": "{n} Hierarchien und Teilmengen anzeigen",
 
+  "g.cellhits": "Zellen", "pal.allcells": "Alle {n} passenden Zellen anzeigen",
+  "sr.title": "Zellen zu „{q}“", "sr.lead": "Zellen, in deren Bedeutung alle Suchwörter vorkommen – in Metrik, Membern, Zeilen- oder Spaltenbeschriftung. Ein Wort pro Begriff genügt, z. B. „non-performing households loans“.",
+  "sr.placeholder": "Fachbegriffe, z. B. non-performing households loans", "sr.count": "{n} Zellen in {t} Bögen", "sr.capped": "Die ersten {n} Treffer werden angezeigt.",
+  "sr.none": "Keine Zelle enthält alle Suchwörter. Versuche weniger oder allgemeinere Begriffe.",
+  "home.view": "Ansicht", "home.view.themes": "Nach Themen", "home.view.list": "Liste", "home.recent": "Zuletzt geöffnet", "home.pinned": "Angeheftet",
+  "home.others": "Weitere Bögen", "home.group.n": "{n} Bögen", "t.pin": "Anheften", "t.unpin2": "Angeheftet", "t.pin.tip": "Bogen auf der Startseite anheften (s)",
+  "h.pinTpl": "Bogen anheften / lösen", "home.clearRecent": "leeren",
+
 };
 
 type Key = keyof typeof de;
@@ -250,6 +258,14 @@ const en: Record<Key, string> = {
   "hi.title": "Hierarchies and subsets of the domain", "hi.lead": "How the domain’s members are structured. Hierarchies show which sub-items make up a parent item; subsets are selections of members, e.g. the allowed values of an open axis.",
   "hi.tree": "Hierarchy", "hi.subset": "Subset", "hi.items": "{n} members", "hi.hint": "“= sum”: the item equals the sum of its sub-items (the basis of hierarchy rules). “+”/“−”: sign with which a sub-item enters the sum.",
   "hi.sum": "= sum", "hi.ge": "≥ sum", "hi.le": "≤ sum", "hi.none": "No hierarchies are defined for this domain.", "hi.show": "Show {n} hierarchies and subsets",
+
+  "g.cellhits": "Cells", "pal.allcells": "Show all {n} matching cells",
+  "sr.title": "Cells for “{q}”", "sr.lead": "Cells whose meaning contains every search word – in the metric, the members, or the row or column label. One word per concept is enough, e.g. “non-performing households loans”.",
+  "sr.placeholder": "Business terms, e.g. non-performing households loans", "sr.count": "{n} cells in {t} templates", "sr.capped": "Showing the first {n} matches.",
+  "sr.none": "No cell contains all search words. Try fewer or more general terms.",
+  "home.view": "View", "home.view.themes": "By topic", "home.view.list": "List", "home.recent": "Recently opened", "home.pinned": "Pinned",
+  "home.others": "Other templates", "home.group.n": "{n} templates", "t.pin": "Pin", "t.unpin2": "Pinned", "t.pin.tip": "Pin template to the home page (s)",
+  "h.pinTpl": "Pin / unpin template", "home.clearRecent": "clear",
 
 };
 

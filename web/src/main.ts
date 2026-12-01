@@ -8,6 +8,7 @@ import { homePage } from "./pages/home";
 import { changesPage } from "./pages/changes";
 import { datapointPage } from "./pages/datapoint";
 import { explorerPage } from "./pages/explorer";
+import { searchPage } from "./pages/search";
 import { modelPage } from "./pages/model";
 import { TemplateView } from "./pages/template";
 import { applyTheme, cycleTheme, getTheme, setTheme, themeName, toast, type Theme } from "./prefs";
@@ -161,6 +162,7 @@ async function onRoute(): Promise<void> {
       case "rules": main = await explorerPage(ix, route, (r) => go(r)); break;
       case "changes": main = await changesPage(ix, route, releases.find((r) => r.code === ix.release), (r) => go(r)); break;
       case "dp": main = await datapointPage(ix, route.id ?? ""); break;
+      case "search": main = await searchPage(ix, route, go); break;
       case "metric": main = await metricPage(ix, route.id ?? "").catch(() => missing(t("missing.metric", { t: route.id ?? "", r: ix.release }), ix)); break;
       case "template":
         if (!ix.templates.some((x) => x.code === route.id)) { main = missing(t("missing.template", { t: tcode(route.id ?? ""), r: ix.release }), ix); break; }
@@ -212,6 +214,7 @@ document.addEventListener("keydown", (e) => {
       case "g": view.focusGrid(); return true;
       case "p": view.togglePanel(); return true;
       case "v": view.toggleCompare(); return true;
+      case "s": view.togglePinned(); return true;
       case "d": view.setTab(view.selected || route.hdr ? "dp" : "info"); return true;
       case "r": view.setTab("rules"); return true;
       case "j": return view.ruleKey("next");

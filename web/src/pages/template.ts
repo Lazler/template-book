@@ -1,7 +1,7 @@
 import { href, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type Route } from "../data";
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
-import { copy, panelCollapsed, setPanelCollapsed } from "../prefs";
+import { addRecent, copy, isPinned, panelCollapsed, setPanelCollapsed, togglePin } from "../prefs";
 import { openRule, refCode, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
 import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
 
@@ -104,13 +104,27 @@ export class TemplateView {
     this.el = h("main", { class: `workspace${panelCollapsed() ? " panel-collapsed" : ""}` },
       h("section", { class: "sheet" }, this.head(), this.toolbarHost, this.tabsHost, this.t.flags.IsAbstract ? null : this.tableHost),
       this.panelHost);
+    this.paintPin();
     this.update(route);
   }
 
   static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void, compare: string[] = []): Promise<TemplateView> {
     const [tpl, desc] = await Promise.all([loadTemplate(index.release, route.id!), loadDescriptions(index.release)]);
+    addRecent(tpl.code);
     return new TemplateView(index, tpl, desc, route, go, compare);
   }
+
+  private pinButton = h("button", { type: "button", class: "pin", onclick: () => this.togglePinned() });
+  private paintPin(): void {
+    const on = isPinned(this.t.code);
+    this.pinButton.textContent = on ? "★" : "☆";
+    this.pinButton.classList.toggle("on", on);
+    this.pinButton.setAttribute("aria-pressed", String(on));
+    this.pinButton.title = `${on ? t("t.unpin2") : t("t.pin")} (s)`;
+    this.pinButton.setAttribute("aria-label", t("t.pin.tip"));
+  }
+  /** Pin / unpin this template on the home page (key s). */
+  togglePinned(): void { togglePin(this.t.code); this.paintPin(); }
 
   /** Comparison release in effect (only releases a diff was built for). */
   private vs(): string | null { return this.route.vs && this.compare.includes(this.route.vs) ? this.route.vs : null; }
@@ -197,7 +211,7 @@ export class TemplateView {
         fws.map((f, i) => [i ? "," : "", h("a", { href: href({ release: rel, page: "home", fw: f }) }, f)]), "›",
         [...new Set(inScope.map((m) => m.module))].map((m, i) => [i ? "," : "", h("a", { href: href({ release: rel, page: "home", mod: m }) }, m)]),
         tpl.parent ? ["›", h("a", { href: href({ release: rel, page: "template", id: tpl.parent }) }, tcode(tpl.parent))] : null),
-      h("h1", {}, h("span", { class: "tcode" }, tcode(tpl.code)), tpl.name),
+      h("h1", {}, this.pinButton, h("span", { class: "tcode" }, tcode(tpl.code)), tpl.name),
       tpl.description ? h("p", { class: "muted" }, tpl.description) : null,
       tpl.flags.IsAbstract ? h("div", { class: "notice info" },
         h("p", {}, t("t.abstract")),

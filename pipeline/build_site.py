@@ -16,6 +16,7 @@ Writes under <out>/<release>/
     dictionary/hier/<domain>.json hierarchies and subsets (subcategories) of a domain
     rules.json                    every rule: code, type, severity, modules, templates, one-line text (de/en)
     dp/<NN>.json                  data points sharded by id % 100: metric, dimensions, cells, rules
+    cells.json                    every cell with metric and member labels (business-term search)
 and <out>/releases.json (all releases found in <out>).
 """
 from __future__ import annotations
@@ -441,6 +442,11 @@ def main() -> int:
     s_members: dict[str, list] = {}
     s_rules: dict[str, set] = defaultdict(set)
     rules_idx: dict[str, dict] = {}
+    # cell search: every cell with its metric and members (indices into shared label lists)
+    c_tpl: dict[str, int] = {}
+    c_met: dict[str, int] = {}
+    c_mem: dict[str, int] = {}
+    c_cells: list = []
     dps: dict[int, dict] = {}
     labels = {"dims": {}, "members": {}, "metrics": {}}
     for n, tv in enumerate(templates, 1):
@@ -467,6 +473,9 @@ def main() -> int:
             dp = cell["dp"]
             if not dp:
                 continue
+            ti = c_tpl.setdefault(t["code"], len(c_tpl))
+            mi = c_met.setdefault(dp["m"], len(c_met)) if dp["m"] else -1
+            c_cells.append([ti, key, mi, [c_mem.setdefault(m, len(c_mem)) for _, m, _ in dp["d"]]])
             e = dps.setdefault(dp["v"], {"m": dp["m"], "d": [[d, m] for d, m, _ in dp["d"]], "cells": [], "rules": set()})
             e["cells"].append([t["code"], key])
             e["rules"].update(cell["rules"])
@@ -521,11 +530,30 @@ def main() -> int:
         write_json(out / "dp" / f"{i:02d}.json", sh)
     stats["rules"] = len(rules_idx)
     stats["datapoints"] = len(dps)
+    # cells.json: lets the search find cells by business terms spread over metric and members
+    write_json(out / "cells.json", {
+        "t": list(c_tpl), "m": [(labels["metrics"].get(c) or {}).get("label") or c for c in c_met], "e": [labels["members"].get(c) or c for c in c_mem],
+        "c": c_cells,
+    })
     write_json(out / "search.json", {
         "h": s_headers,
         "m": sorted(s_members.values()),
         "r": sorted([code, sorted(ts)] for code, ts in s_rules.items()),
     })
+
+    # EBA template groups (TableGroup), limited to the built templates
+    built = {t["code"] for t in index}
+    code_by_tid = {r["TableID"]: r["Code"] for r in rows(con, "SELECT TableID, Code FROM TableVersion WHERE valid_in(StartReleaseID, EndReleaseID, ?)", [rel])}
+    groups = []
+    for g in rows(con, """
+        SELECT g.TableGroupID, g.ParentTableGroupID, g.Code, trim(g.Name) AS Name, list(c.TableID ORDER BY c."Order") AS tids
+        FROM TableGroup g JOIN TableGroupComposition c ON c.TableGroupID = g.TableGroupID AND valid_in(c.StartReleaseID, c.EndReleaseID, ?)
+        WHERE valid_in(g.StartReleaseID, g.EndReleaseID, ?)
+        GROUP BY ALL ORDER BY g.Code
+    """, [rel, rel]):
+        members = [code_by_tid[tid] for tid in g["tids"] if code_by_tid.get(tid) in built]
+        if members:
+            groups.append({"code": g["Code"], "name": g["Name"], "templates": list(dict.fromkeys(members))})
 
     modules = {}
     for tv in templates:
@@ -538,7 +566,7 @@ def main() -> int:
         "release": rel_code, "date": release["Date"], "status": release["Status"],
         "frameworks": fw_order,
         "modules": sorted(modules.values(), key=lambda m: (fw_order.index(m["framework"]), m["module"])),
-        "templates": index, **stats,
+        "templates": index, "groups": groups, **stats,
     }, pretty=True)
     # releases.json: every built release with date, status and first reference date of its modules
     infos = []

@@ -57,3 +57,26 @@ export async function copy(text: string, what: string): Promise<void> {
     toast(t("copy.fail"));
   }
 }
+
+// ---- template lists kept in the browser: recently opened and pinned (per release-independent code)
+function readList(key: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
+function writeList(key: string, v: string[]): void { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* ignore */ } }
+
+export const recentTemplates = (): string[] => readList("tb-recent");
+export function addRecent(code: string): void { writeList("tb-recent", [code, ...recentTemplates().filter((c) => c !== code)].slice(0, 8)); }
+export function clearRecent(): void { writeList("tb-recent", []); }
+
+export const pinnedTemplates = (): string[] => readList("tb-pins");
+export const isPinned = (code: string) => pinnedTemplates().includes(code);
+export function togglePin(code: string): boolean {
+  const pins = pinnedTemplates();
+  const on = !pins.includes(code);
+  writeList("tb-pins", on ? [...pins, code] : pins.filter((c) => c !== code));
+  return on;
+}
+
+export type HomeView = "themes" | "list";
+export const homeView = (): HomeView => (read("tb-home") === "list" ? "list" : "themes");
+export const setHomeView = (v: HomeView) => write("tb-home", v);

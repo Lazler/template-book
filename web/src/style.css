@@ -462,3 +462,26 @@ ul.hier > li { margin: 0.15rem 0; }
 ul.hier > li.unused > .hier-row { color: var(--muted); }
 .hier-row { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.45rem; align-items: baseline; }
 .hier-op { font: 700 12px var(--mono); width: 1ch; color: var(--muted); }
+
+/* ------------------------------------------------------------------ home: pins, recents, topics */
+button.pin { all: unset; cursor: pointer; color: var(--border-strong); font-size: 1rem; line-height: 1; padding: 0 0.2rem; border-radius: 4px; }
+button.pin:hover { color: var(--primary); }
+button.pin.on { color: var(--primary); }
+button.pin:focus-visible { outline: 2px solid var(--focus); }
+h1 button.pin { font-size: 1.2rem; margin-right: 0.35rem; vertical-align: 0.1em; }
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.quick h2 { margin: 0 0 0.4rem; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: baseline; }
+ul.quick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+ul.quick-list a { display: flex; gap: 0.4rem; text-decoration: none; color: var(--text); padding: 0.2rem 0.3rem; border-radius: 4px; overflow: hidden; }
+ul.quick-list a:hover { background: var(--surface-2); }
+ul.quick-list .tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme { margin: 0.9rem 0 1.2rem; }
+.theme-head { display: flex; gap: 0.6rem; align-items: baseline; }
+.theme-head h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+details.family { border-left: 3px solid var(--line); margin: 0.3rem 0 0.5rem; padding-left: 0.6rem; }
+details.family > summary { cursor: pointer; display: flex; gap: 0.5rem; align-items: baseline; padding: 0.3rem 0.2rem; font-weight: 600; }
+details.family > summary .hint { font-weight: 400; margin-left: auto; white-space: nowrap; }
+ul.tlist > li > button.pin { align-self: center; }
+.search-group h2 { font-size: 1rem; margin: 1.4rem 0 0.4rem; }
+.search-group h2 a.tl { color: var(--text); text-decoration: none; }
+.search-group mark, .coord-codes mark { background: var(--hl); color: inherit; border-radius: 2px; }

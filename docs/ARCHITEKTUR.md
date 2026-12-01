@@ -55,6 +55,7 @@ web/public/data/
   4.2/dictionary/metric/<code>.json    eine Metrik: Zellen je Bogen
   4.2/dictionary/descriptions.json     EBA-Beschreibungen von Membern, Dimensionen, Metriken, Domänen
   4.2/dictionary/hier/<domäne>.json    Hierarchien und Teilmengen einer Domäne
+  4.2/cells.json                       Fachsuche: je Zelle Bogen, Metrik und Member (als Indizes in Wortlisten)
   4.2/rules.json                       alle Regeln: Code, Art, Schwere, Module, Bögen, Kurztext (de/en)
   4.2/dp/NN.json                       Datenpunkte (ID % 100): Metrik, Dimensionen, Zellen, Regeln
   4.2/changes/4.1.json                 Vergleich mit 4.1: Zusammenfassung je Bogen (build_diff.py)
@@ -87,7 +88,9 @@ Warum JSON statt DuckDB-WASM im Browser?
 
 Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 
-* **Übersicht** (`#/4.2`, Filter `?rahmenwerk=FINREP&modul=FINREP9`): FINREP und COREP mit Teilbögen und Suche.
+* **Übersicht** (`#/4.2`, Filter `?rahmenwerk=FINREP&modul=FINREP9`): oben „Angeheftet“ (☆/★ oder `s` im Bogen) und
+  „Zuletzt geöffnet“ (lokal im Browser gespeichert). Darunter wahlweise „Nach Themen“ – die EBA-Bogengruppen
+  (`TableGroup` → `index.json` „groups“), darin Bogenfamilien nach Nummer (F 04 → F 04.01 … F 04.10) – oder „Liste“.
 * **Bogen** (`#/4.2/F_01.01`): Spaltenköpfe mehrstufig wie in den EBA-Templates, Einrückung nach Hierarchie,
   gesperrte Zellen schraffiert, Blätter als Reiter, offene Zeilen mit Schlüsselspalten. Die Ansicht bleibt beim
   Zellwechsel stehen (nur Auswahl und Panel werden aktualisiert) – wichtig für Bögen mit Tausenden Zellen.
@@ -99,8 +102,11 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   auf dem Handy ein Bottom-Sheet.
 * **Suche** (`Strg K` oder `/`): Bögen, Zeilen- und Spaltenlabels, Dimensionen, Member, Metriken, Regelcodes und
   Zellkoordinaten wie „F 01.01 r0020 c0010“; Index `search.json` je Release, lazy geladen.
+* **Fachsuche** (`#/de/4.2/search/<Begriffe>`): findet Zellen über Fachbegriffe, z. B. „non-performing loans households“.
+  Jeder Begriff muss in Zeilen-/Spaltenlabel, Metrik oder einem Member der Zelle vorkommen (`cells.json` + `search.json`).
+  In der Palette erscheinen ab zwei Begriffen die besten Zelltreffer und „Alle passenden Zellen anzeigen“.
 * **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–4, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
-  `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter).
+  `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter, `v` Vergleich, `s` anheften).
 * **Design**: eigene Tokens in `style.css` (warmer Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
   System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Terrakotta = Aktion, Logo, Auswahl, Fokus; Petrol =
   Links und Bogencodes; Blau/Grün/Violett = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel);

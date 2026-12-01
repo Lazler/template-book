@@ -12,7 +12,7 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
 
-Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K), Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, Release-Vergleich, Regel-Explorer, Datenpunkt-Seiten und Hierarchien.
+Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K) inklusive Fachsuche nach Zellen, Startseite nach EBA-Themen mit angehefteten und zuletzt geöffneten Bögen, Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, Release-Vergleich, Regel-Explorer, Datenpunkt-Seiten und Hierarchien.
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)
