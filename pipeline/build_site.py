@@ -16,6 +16,7 @@ Writes under <out>/<release>/
     dictionary/hier/<domain>.json hierarchies and subsets (subcategories) of a domain
     rules.json                    every rule: code, type, severity, modules, templates, one-line text (de/en)
     dp/<NN>.json                  data points sharded by id % 100: metric, dimensions, cells, rules
+    cells.json                    every cell with metric and member labels (business-term search)
 and <out>/releases.json (all releases found in <out>).
 """
 from __future__ import annotations
@@ -29,8 +30,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_rules import build_rules, prepare_rule_tables  # noqa: E402
 from common import clean, flag, rows  # noqa: E402
+from compact import encode, encode_dp_shard  # noqa: E402
 from dpm_sql import connect  # noqa: E402
 
+# order of frameworks in the navigation when all are built (others follow alphabetically)
+FW_ORDER = ["FINREP", "COREP", "AE", "FP", "IF", "IRRBB", "ESG", "RES", "MREL", "PILLAR3", "SBP", "REM", "DORA"]
 MAX_CELLS_PER_TEMPLATE_IN_DICT = 60   # cells listed per template on a dimension/metric page
 MAX_KEY_VALUES = 400                  # allowed values listed for a key column
 
@@ -254,7 +258,7 @@ def list_templates(con, rel: int, frameworks: list[str] | None, codes: list[str]
         if codes is not None:
             keep = t["Code"] in codes
         else:
-            keep = any(m["framework"] in frameworks for m in t["modules"])
+            keep = any(frameworks == ["ALL"] or m["framework"] in frameworks for m in t["modules"])
         if keep:
             out.append(t)
     return sorted(out, key=lambda t: t["Code"])
@@ -407,7 +411,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("parquet_dir", type=Path)
     ap.add_argument("out_dir", type=Path)
-    ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"])
+    ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"], help="framework codes, or ALL")
     ap.add_argument("--tables", nargs="+", help="only these templates (overrides --frameworks)")
     ap.add_argument("--release", help="release code to build, e.g. 4.1 (default: the database's current release)")
     args = ap.parse_args()
@@ -433,7 +437,7 @@ def main() -> int:
         pid_of.setdefault(lk.prop(pid)[0], pid)
 
     # navigation is limited to the selected frameworks (a template can also sit in modules of others)
-    fw_sel = None if args.tables else args.frameworks
+    fw_sel = None if args.tables or args.frameworks == ["ALL"] else args.frameworks
     in_scope = (lambda m: m["framework"] in fw_sel) if fw_sel else (lambda m: True)
     index, frameworks_of, names = [], {}, {}
     # global search: header labels, members, rule codes (written to search.json)
@@ -441,11 +445,16 @@ def main() -> int:
     s_members: dict[str, list] = {}
     s_rules: dict[str, set] = defaultdict(set)
     rules_idx: dict[str, dict] = {}
+    # cell search: every cell with its metric and members (indices into shared label lists)
+    c_tpl: dict[str, int] = {}
+    c_met: dict[str, int] = {}
+    c_mem: dict[str, int] = {}
+    c_cells: list = []
     dps: dict[int, dict] = {}
     labels = {"dims": {}, "members": {}, "metrics": {}}
     for n, tv in enumerate(templates, 1):
         t = builder.build(tv)
-        write_json(out / "templates" / f"{t['code']}.json", t)
+        write_json(out / "templates" / f"{t['code']}.json", encode(t))
         for axis, letter in (("Y", "r"), ("X", "c"), ("Z", "s")):
             for hd in t["axes"][axis]:
                 if hd["label"]:
@@ -460,6 +469,7 @@ def main() -> int:
                     "modules": sorted({sc["module"] for sc in r["scopes"]}),
                     "tables": rule_tables(r),
                     "plain": {lang: plain_text(r["text"][lang], lang) for lang in r["text"]},
+                    **({"desc": r["description"]} if r.get("description") else {}),
                 }
         for kind in ("dims", "members", "metrics"):
             labels[kind].update(t["dict"][kind])
@@ -467,6 +477,9 @@ def main() -> int:
             dp = cell["dp"]
             if not dp:
                 continue
+            ti = c_tpl.setdefault(t["code"], len(c_tpl))
+            mi = c_met.setdefault(dp["m"], len(c_met)) if dp["m"] else -1
+            c_cells.append([ti, key, mi, [c_mem.setdefault(m, len(c_mem)) for _, m, _ in dp["d"]]])
             e = dps.setdefault(dp["v"], {"m": dp["m"], "d": [[d, m] for d, m, _ in dp["d"]], "cells": [], "rules": set()})
             e["cells"].append([t["code"], key])
             e["rules"].update(cell["rules"])
@@ -513,19 +526,38 @@ def main() -> int:
         sh = shards[v % DP_SHARDS]
         sh["dps"][str(v)] = {"m": e["m"], "d": e["d"], "cells": e["cells"], "rules": sorted(e["rules"])}
         if e["m"]:
-            sh["dict"]["metrics"][e["m"]] = labels["metrics"].get(e["m"])
+            sh["dict"]["metrics"][e["m"]] = (labels["metrics"].get(e["m"]) or {}).get("label")
         for d, m in e["d"]:
             sh["dict"]["dims"][d] = labels["dims"].get(d)
             sh["dict"]["members"][m] = labels["members"].get(m)
     for i, sh in shards.items():
-        write_json(out / "dp" / f"{i:02d}.json", sh)
+        write_json(out / "dp" / f"{i:02d}.json", encode_dp_shard(sh))
     stats["rules"] = len(rules_idx)
     stats["datapoints"] = len(dps)
+    # cells.json: lets the search find cells by business terms spread over metric and members
+    write_json(out / "cells.json", {
+        "t": list(c_tpl), "m": [(labels["metrics"].get(c) or {}).get("label") or c for c in c_met], "e": [labels["members"].get(c) or c for c in c_mem],
+        "c": c_cells,
+    })
     write_json(out / "search.json", {
         "h": s_headers,
         "m": sorted(s_members.values()),
         "r": sorted([code, sorted(ts)] for code, ts in s_rules.items()),
     })
+
+    # EBA template groups (TableGroup), limited to the built templates
+    built = {t["code"] for t in index}
+    code_by_tid = {r["TableID"]: r["Code"] for r in rows(con, "SELECT TableID, Code FROM TableVersion WHERE valid_in(StartReleaseID, EndReleaseID, ?)", [rel])}
+    groups = []
+    for g in rows(con, """
+        SELECT g.TableGroupID, g.ParentTableGroupID, g.Code, trim(g.Name) AS Name, list(c.TableID ORDER BY c."Order") AS tids
+        FROM TableGroup g JOIN TableGroupComposition c ON c.TableGroupID = g.TableGroupID AND valid_in(c.StartReleaseID, c.EndReleaseID, ?)
+        WHERE valid_in(g.StartReleaseID, g.EndReleaseID, ?)
+        GROUP BY ALL ORDER BY g.Code
+    """, [rel, rel]):
+        members = [code_by_tid[tid] for tid in g["tids"] if code_by_tid.get(tid) in built]
+        if members:
+            groups.append({"code": g["Code"], "name": g["Name"], "templates": list(dict.fromkeys(members))})
 
     modules = {}
     for tv in templates:
@@ -533,12 +565,12 @@ def main() -> int:
             if in_scope(m):
                 modules[m["module"]] = {k: m[k] for k in ("framework", "framework_name", "module", "module_name", "version", "from", "to")}
     present = {m["framework"] for m in modules.values()}
-    fw_order = [f for f in fw_sel if f in present] if fw_sel else sorted(present)
+    fw_order = [f for f in fw_sel if f in present] if fw_sel else sorted(present, key=lambda f: (FW_ORDER.index(f) if f in FW_ORDER else len(FW_ORDER), f))
     write_json(out / "index.json", {
         "release": rel_code, "date": release["Date"], "status": release["Status"],
         "frameworks": fw_order,
         "modules": sorted(modules.values(), key=lambda m: (fw_order.index(m["framework"]), m["module"])),
-        "templates": index, **stats,
+        "templates": index, "groups": groups, **stats,
     }, pretty=True)
     # releases.json: every built release with date, status and first reference date of its modules
     infos = []

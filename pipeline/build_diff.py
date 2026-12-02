@@ -3,6 +3,7 @@
 
     python pipeline/build_diff.py web/public/data 4.1 4.2
     python pipeline/build_diff.py web/public/data --consecutive      # every pair of neighbouring releases
+    python pipeline/build_diff.py web/public/data --all              # every release against every older one
 
 Cells are matched by template code and row/column/sheet codes. A cell whose data point id
 (VariableID) differs counts as "changed meaning"; renamed codes with the same id do not count.
@@ -18,6 +19,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compact import decode  # noqa: E402
 
 
 def load(p: Path):
@@ -110,12 +114,14 @@ def counts(d: dict) -> dict:
 
 def build(out: Path, frm: str, to: str) -> None:
     oi, ni = load(out / frm / "index.json"), load(out / to / "index.json")
-    old_codes = {t["code"]: t for t in oi["templates"]}
-    new_codes = {t["code"]: t for t in ni["templates"]}
+    # only frameworks built in both releases (newer releases may carry more frameworks)
+    common = set(oi["frameworks"]) & set(ni["frameworks"])
+    old_codes = {t["code"]: t for t in oi["templates"] if common & set(t["frameworks"])}
+    new_codes = {t["code"]: t for t in ni["templates"] if common & set(t["frameworks"])}
     summary = []
     for code in sorted(set(old_codes) | set(new_codes)):
-        old = load(out / frm / "templates" / f"{code}.json") if code in old_codes else None
-        new = load(out / to / "templates" / f"{code}.json") if code in new_codes else None
+        old = decode(load(out / frm / "templates" / f"{code}.json")) if code in old_codes else None
+        new = decode(load(out / to / "templates" / f"{code}.json")) if code in new_codes else None
         d = diff_template(old, new)
         write(out / to / "changes" / frm / f"{code}.json", {"from": frm, "to": to, **d})
         entry = new_codes.get(code) or old_codes[code]
@@ -135,15 +141,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("releases", nargs="*", help="FROM TO")
-    ap.add_argument("--consecutive", action="store_true")
+    ap.add_argument("--consecutive", action="store_true", help="each release against its predecessor")
+    ap.add_argument("--all", action="store_true", help="each release against every older release")
     args = ap.parse_args()
-    if args.consecutive:
+    if args.all:
+        order = release_order(args.out_dir)
+        pairs = [(a, b) for i, b in enumerate(order) for a in order[:i]]
+    elif args.consecutive:
         order = release_order(args.out_dir)
         pairs = list(zip(order, order[1:]))
     elif len(args.releases) == 2:
         pairs = [tuple(args.releases)]
     else:
-        ap.error("give FROM TO or --consecutive")
+        ap.error("give FROM TO, --consecutive or --all")
     for frm, to in pairs:
         build(args.out_dir, frm, to)
     # make the available comparisons known to the frontend
@@ -151,7 +161,8 @@ def main() -> int:
     if rp.exists():
         r = load(rp)
         for info in r["releases"]:
-            info["compare"] = sorted(p.stem for p in (args.out_dir / info["code"] / "changes").glob("*.json")) \
+            info["compare"] = sorted((p.stem for p in (args.out_dir / info["code"] / "changes").glob("*.json")),
+                                     key=lambda c: [int(x) if x.isdigit() else x for x in c.split(".")]) \
                 if (args.out_dir / info["code"] / "changes").exists() else []
         rp.write_text(json.dumps(r, ensure_ascii=False, indent=1))
     return 0

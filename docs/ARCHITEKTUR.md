@@ -20,6 +20,12 @@ Rahmen: GitHub Pages (statisch), Aufbereitung per GitHub Actions, keine Server-K
                               GitHub Release "dpm-4.2" (Rohdaten für Analysen, Diffs)
 ```
 
+**Kompaktes Format** (`pipeline/compact.py`, im Browser `web/src/compact.ts`): Bögen und `dp/NN.json` stehen mit
+`"fmt": 2` auf der Platte. Regeltexte enthalten beide Sprachen in einer Liste (nur abweichende Wörter doppelt),
+Labels und Dimension/Member-Paare stehen einmal je Datei und werden per Index referenziert, Standardwerte
+fehlen. Der Browser stellt beim Laden die lesbare Struktur wieder her. Ergebnis: Bögen −56 %, Datenpunkte −38 %,
+alle fünf Releases von ca. 480 auf ca. 290 MB.
+
 ### Stufe 1 – Export (`pipeline/export_mdb.py`, fertig)
 
 * `mdb-tables` / `mdb-schema` / `mdb-export` lesen die `.accdb`, DuckDB schreibt typisierte Parquet-Dateien (zstd).
@@ -40,7 +46,7 @@ Fallstricke, die das Skript bereits behandelt:
 ### Stufe 2 – Build (`pipeline/build_site.py`, `build_rules.py`, `rule_text.py`)
 
 Python + DuckDB erzeugen aus den Parquet-Dateien vorverdaute JSON-Dateien. Gebaut werden alle Bögen
-der Rahmenwerke aus `config/dpm.json` (aktuell FINREP und COREP: 342 Bögen, ca. 40 s, 51 MB, gzip ca. 1/10):
+der Rahmenwerke aus `config/dpm.json` (aktuell FINREP und COREP: 342 Bögen, ca. 40 s, ca. 55 MB je Release):
 
 ```
 web/public/data/
@@ -49,12 +55,14 @@ web/public/data/
   4.2/templates/<CODE>.json            Achsen mit Hierarchie und dem, was jede Überschrift beiträgt (adds/metric),
                                        Schlüsselspalten/-blätter mit erlaubten Werten, Zellen (Datenpunkt als Codes
                                        + Herkunft jeder Koordinate), Regeln, Wörterbuch der Labels dieses Bogens
+                                       (kompakt gespeichert, siehe unten)
   4.2/dictionary/dimensions.json       alle verwendeten Dimensionen (Domäne, Member, Bögen, Zellen)
   4.2/dictionary/metrics.json          alle verwendeten Metriken
   4.2/dictionary/dim/<code>.json       eine Dimension: Domäne, alle Member mit Nutzung, Zellen je Bogen
   4.2/dictionary/metric/<code>.json    eine Metrik: Zellen je Bogen
   4.2/dictionary/descriptions.json     EBA-Beschreibungen von Membern, Dimensionen, Metriken, Domänen
   4.2/dictionary/hier/<domäne>.json    Hierarchien und Teilmengen einer Domäne
+  4.2/cells.json                       Fachsuche: je Zelle Bogen, Metrik und Member (als Indizes in Wortlisten)
   4.2/rules.json                       alle Regeln: Code, Art, Schwere, Module, Bögen, Kurztext (de/en)
   4.2/dp/NN.json                       Datenpunkte (ID % 100): Metrik, Dimensionen, Zellen, Regeln
   4.2/changes/4.1.json                 Vergleich mit 4.1: Zusammenfassung je Bogen (build_diff.py)
@@ -87,7 +95,9 @@ Warum JSON statt DuckDB-WASM im Browser?
 
 Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 
-* **Übersicht** (`#/4.2`, Filter `?rahmenwerk=FINREP&modul=FINREP9`): FINREP und COREP mit Teilbögen und Suche.
+* **Übersicht** (`#/4.2`, Filter `?rahmenwerk=FINREP&modul=FINREP9`): oben „Angeheftet“ (☆/★ oder `s` im Bogen) und
+  „Zuletzt geöffnet“ (lokal im Browser gespeichert). Darunter wahlweise „Nach Themen“ – die EBA-Bogengruppen
+  (`TableGroup` → `index.json` „groups“), darin Bogenfamilien nach Nummer (F 04 → F 04.01 … F 04.10) – oder „Liste“.
 * **Bogen** (`#/4.2/F_01.01`): Spaltenköpfe mehrstufig wie in den EBA-Templates, Einrückung nach Hierarchie,
   gesperrte Zellen schraffiert, Blätter als Reiter, offene Zeilen mit Schlüsselspalten. Die Ansicht bleibt beim
   Zellwechsel stehen (nur Auswahl und Panel werden aktualisiert) – wichtig für Bögen mit Tausenden Zellen.
@@ -99,8 +109,24 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   auf dem Handy ein Bottom-Sheet.
 * **Suche** (`Strg K` oder `/`): Bögen, Zeilen- und Spaltenlabels, Dimensionen, Member, Metriken, Regelcodes und
   Zellkoordinaten wie „F 01.01 r0020 c0010“; Index `search.json` je Release, lazy geladen.
-* **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–4, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
-  `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter).
+* **Fachsuche** (`#/de/4.2/search/<Begriffe>`): findet Zellen über Fachbegriffe, z. B. „non-performing loans households“.
+  Jeder Begriff muss in Zeilen-/Spaltenlabel, Metrik oder einem Member der Zelle vorkommen (`cells.json` + `search.json`).
+  In der Palette erscheinen ab zwei Begriffen die besten Zelltreffer und „Alle passenden Zellen anzeigen“.
+* **Volltext**: die Palette sucht zusätzlich in EBA-Definitionen (`descriptions.json`) und in Regeltexten und
+  -beschreibungen (`rules.json`, Feld `desc`), z. B. „forbearance“.
+* **Breite Bögen**: „Gehe zu“-Feld (`f`, z. B. „r0150 c0060“), kompakte Ansicht mit flacheren Spaltenköpfen (`x`),
+  Zeilen/Spalten ohne meldbare Zelle ausblenden (`e`). Beides wird im Browser gemerkt.
+* **Excel-Export** (Knopf „Excel“ im Bogen): annotierte `.xlsx` mit Layout (Datenpunkt, Metrik und Dimensionen je Zelle,
+  ein Arbeitsblatt je Blatt des Bogens), Liste der Datenpunkte und Regeln. Erzeugt im Browser mit einem eigenen kleinen
+  XLSX-Schreiber (`web/src/xlsx.ts`, Zip ohne Kompression), keine Bibliothek.
+* **Merkliste** (`#/de/4.3/notes`, Taste `7`): Zellen, Datenpunkte und Regeln merken und kommentieren. Ohne Konten und
+  Server: gespeichert im `localStorage` des Browsers; Export/Import als JSON-Datei zum Sichern und Teilen im Team
+  (gleiche Einträge werden zusammengeführt, die neuere Notiz gilt). Gemerkte Zellen haben eine Ecke im Bogen.
+* **Handy**: einzeilige Kopfzeile mit Menü (☰, unter 1320 px Breite), Panel als Bottom-Sheet auf halber Höhe,
+  per Griff vergrößerbar.
+* **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–7, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
+  `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter, `v` Vergleich, `s` anheften, `f` Gehe zu, `x` kompakt,
+  `e` leere ausblenden).
 * **Design**: eigene Tokens in `style.css` (warmer Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
   System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Terrakotta = Aktion, Logo, Auswahl, Fokus; Petrol =
   Links und Bogencodes; Blau/Grün/Violett = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel);
@@ -112,7 +138,9 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 * **Releases**: Umschalter mit Stichtag und Status; der Wechsel behält die aktuelle Seite.
 * **Datenmodell** und **Dimensionen/Metriken** wie bisher; Dimensionsseiten zeigen zusätzlich die **Hierarchien und
   Teilmengen** der Domäne als Baum (Subkategorien mit Eltern-Verweis, „+“/„−“ und „= Summe“).
-* **Änderungen** (`#/de/4.2/changes?vs=4.1`): was sich gegenüber dem Vorrelease geändert hat – Bögen neu/entfallen/geändert,
+* **Änderungen** (`#/de/4.2/changes?vs=4.1`): was sich gegenüber einem beliebigen älteren Release geändert hat
+  (`build_diff.py --all` rechnet alle Paare) – filterbar nach „inhaltlich“ (Zellen, Beschriftungen, Formeln) und „nur
+  Schwere/Aktivierung“, sortierbar nach Umfang. Bögen neu/entfallen/geändert,
   Zellen neu/entfallen/umgedeutet (anderer Datenpunkt), Beschriftungen, Regeln (Formel, Schwere, Aktivierung). Im Bogen
   blendet `v` bzw. der Umschalter „Änderungen anzeigen“ die Markierungen ein (+, Δ, ⊘ in der Zellecke – bewusst keine Farbe)
   und ergänzt einen Reiter „Änderungen“. Grundlage: `pipeline/build_diff.py`, Vergleich über Bogen + Zeilen-/Spaltencode und
@@ -121,22 +149,33 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   für einen Bogen die über Regeln verbundenen Bögen, Klick filtert auf die Regeln zwischen beiden. Daten: `rules.json`.
 * **Datenpunkt** (`#/de/4.2/dp/32358`): Metrik, Dimensionen, alle Zellen, prüfende Regeln und der Verlauf über alle
   Releases (Codes je Release, Änderungen markiert). Daten: `dp/NN.json` (nach ID modulo 100 aufgeteilt).
-* Später: siehe GitHub-Issues (Prüfung von Meldungen im Browser, Instructions, Excel-Export, weitere Rahmenwerke …).
+* Bewusst nicht umgesetzt: Prüfen eigener Meldungen im Browser und Instructions aus den ITS-Annexen (zu aufwendig bzw.
+  zu fehleranfällig für eine rein statische Seite).
 
-### GitHub Actions (`.github/workflows/pages.yml`)
+### GitHub Actions
 
-* Releases und Bögen stehen in `config/dpm.json` (Release-Code + Download-URL). Ein neues Release ist ein
-  Pull Request mit einer neuen Zeile; die EBA hat keine stabile API, ein Crawler der Release-Seiten wäre fragil.
-* Ablauf: Unit-Tests → `ci_build.py` (Download → Export → Build, Parquet per `actions/cache`) → Frontend-Build → `deploy-pages`.
-* Die `.accdb` kommt nie ins Repo. Später: Parquet zusätzlich als Asset an ein GitHub Release hängen.
-* Größe: GitHub Pages erlaubt 1 GB pro Site; bei ~1 000 Templates und mehreren Releases ist das mit JSON (gzip) unkritisch.
+* **`pages.yml`** (bei jedem Push auf `main`): Unit-Tests → `ci_build.py` (Download → Export → Build, Parquet per
+  `actions/cache`) → Frontend-Build → `deploy-pages`.
+* **`check-releases.yml`** (montags und von Hand): `pipeline/check_releases.py` liest die EBA-Seite „Reporting frameworks“,
+  öffnet die zwei neuesten Rahmenwerk-Seiten und wertet nur Links auf `DPM2 Database*.zip` aus (Version aus dem
+  Dateinamen). Ist die Datenbank neuer als in `config/dpm.json`, legt der Workflow einen Branch `dpm/<version>` und einen
+  Pull Request an; erst der Merge baut und veröffentlicht. Voraussetzung: in den Repository-Einstellungen „Allow GitHub
+  Actions to create and approve pull requests“; sonst legt er ein Issue an.
+* **`parquet-release.yml`** (wenn sich `config/dpm.json` ändert, und von Hand): hängt den Parquet-Export als
+  `dpm-<version>-parquet.zip` samt `dpm_sql.py` an ein GitHub Release `dpm-<version>`; Anleitung: [PARQUET.md](PARQUET.md).
+* `config/dpm.json`: eine Datenbank-URL; `builds_from` baut alle darin enthaltenen Releases ab diesem Code,
+  `frameworks` gilt für alle Releases, `all_frameworks_latest` baut für die neuesten N Releases alle Rahmenwerke,
+  `keep_latest` begrenzt auf die neuesten N Releases.
+* Die `.accdb` kommt nie ins Repo.
+* Größe: GitHub Pages erlaubt 1 GB pro Site. FINREP+COREP kosten ca. 55 MB je Release, alle 21 Rahmenwerke ca. 90 MB;
+  deshalb alle Rahmenwerke nur für die neuesten Releases. Stand 4.3: 9 Releases, 615 MB.
 
 ## Erkenntnisse zum DPM-2.0-Schema (Release 4.2)
 
 Allgemein:
 
 * Template-Codes mit Unterstrich: `F_01.01`, `C_01.00`. Es gibt Varianten, z. B. `F_01.01.dp`.
-* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**. `build_site.py --release 4.1` baut einen älteren Stand; `config/dpm.json` listet unter `builds`, welche gebaut werden (aktuell alle fünf, zusammen ca. 285 MB, ca. 3 min).
+* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**. `build_site.py --release 4.1` baut einen älteren Stand; `config/dpm.json` listet unter `builds`, welche gebaut werden (aktuell alle fünf, zusammen ca. 290 MB, ca. 3 min).
 * Codes: Bis 3.5 klassische DPM-Codes (`mi53`, `BAS`, `eba_BA:x6`), ab 4.0 die `q`-Codes (`qCCB`, `eba_qFI:qx2074`). Stabil über Releases ist die `VariableID` – Grundlage für den Release-Vergleich.
 * Release 4.2 hat `Status = 'validation'` (nicht `released`) – im Frontend kennzeichnen.
 * Access-Booleans sind `0` / `-1`.
@@ -198,12 +237,12 @@ Auffälligkeiten, die das Frontend berücksichtigen muss:
 * Eine Regel kann in mehreren Modulen mit unterschiedlicher Severity gelten → Severity pro Modul anzeigen.
 * Preconditions (`PreconditionOperationVID`) gehören zur Regel dazu („gilt nur, wenn …“).
 
-## Später
+## Hinweise
 
 * **Release-Vergleich**: Schlüssel sind Template-Code + Zeilen-/Spalten-Code und die stabile `VariableID`;
   `Aux_CellMapping` (alte → neue Zelle) und `Aux_CellStatus` (`IsNewCell`, `Status`) liefert die EBA schon mit.
-* **Instructions**: liegen als Word/PDF in den ITS-Annexen, nicht in der DPM-Datenbank. Ansatz: Annex-Dokumente
-  im Build parsen und über Template-Code + Zeilen-/Spaltennummer an die Zellen hängen.
+* **Datenbank 4.3**: enthält 3.4 bis 4.3 inklusive der Patch-Releases 4.2.1, 4.2.1.1 und 4.2.1.2; `IsCurrent` ist dort
+  ein echter Wahrheitswert statt 0/−1, die neuen `ReleaseID`s sind groß (1010000050), aber weiterhin aufsteigend.
 
 ## Lokal ausprobieren
 
@@ -211,8 +250,9 @@ Auffälligkeiten, die das Frontend berücksichtigen muss:
 sudo apt-get install mdbtools
 pip install -r requirements.txt
 python pipeline/ci_build.py                                  # Download, Export, JSON
-python pipeline/dpm_sql.py data/parquet/4.2 < docs/explore.sql
+python pipeline/dpm_sql.py data/parquet/4.3 < docs/explore.sql
+python pipeline/check_releases.py                            # gibt es eine neuere Datenbank?
 cd web && npm install && npm run dev
 ```
 
-Quelle Release 4.2: `DPM2 Database_v 4_2_20251125.zip` auf der EBA-Seite „Reporting framework 4.1/4.2“.
+Quelle: `DPM2 Database_v 4_3.zip` auf der EBA-Seite „Reporting framework 4.3“.

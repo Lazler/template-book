@@ -3,17 +3,13 @@
     "FINREP",
     "COREP"
   ],
+  "all_frameworks_latest": 2,
+  "keep_latest": 10,
   "releases": [
     {
-      "code": "4.2",
-      "url": "https://www.eba.europa.eu/sites/default/files/2025-11/d67068fe-6327-4890-9163-3a9fcdabb58f/DPM2%20Database_v%204_2_20251125.zip",
-      "builds": [
-        "3.4",
-        "3.5",
-        "4.0",
-        "4.1",
-        "4.2"
-      ]
+      "code": "4.3",
+      "url": "https://ebprstaewspublic01.blob.core.windows.net/public/tools-prod/documents/Big_Files/files/Reporting%20framework%204.3/DPM2%20Database_v%204_3.zip",
+      "builds_from": "3.4"
     }
   ]
 }

@@ -33,6 +33,8 @@ export interface ReleaseIndex {
   metrics: number;
   rules?: number;
   datapoints?: number;
+  /** EBA template groups (TableGroup) */
+  groups?: { code: string; name: string; templates: string[] }[];
 }
 
 /** [dimension code, member code] */
@@ -203,6 +205,8 @@ export interface RuleIndexEntry {
   modules: string[];
   tables: string[];
   plain: Record<string, string>;
+  /** EBA description of the rule, if any */
+  desc?: string;
 }
 
 export interface DpShard {

@@ -295,8 +295,10 @@ def render(root: Node | None, lang: str = "de") -> Rendered:
 
     if r.iterations:
         prefix = []
-        for axis, members in r.iterations.items():
+        for i, (axis, members) in enumerate(r.iterations.items()):
             one, many = w["axis"][axis]
+            if i:
+                prefix.append(w["and"])  # "Für jede Zeile … und Spalte …"
             codes = [c for c, _ in members]
             prefix.append({"t": "iter", "axis": axis, "codes": codes, "labels": [lbl for _, lbl in members]})
             prefix.append(f" ({len(codes)} {many if len(codes) > 1 else one})" if len(codes) > 3 else "")

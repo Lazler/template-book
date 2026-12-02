@@ -1,8 +1,10 @@
 import { href, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type Route } from "../data";
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
-import { copy, panelCollapsed, setPanelCollapsed } from "../prefs";
-import { openRule, refCode, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
+import { addRecent, copy, hideEmpty, isPinned, panelCollapsed, setHideEmpty, setPanelCollapsed, setTableCompact, tableCompact, toast, togglePin } from "../prefs";
+import { noteWidget, notedCells, onNotesChange } from "../notes";
+import { downloadXlsx, type XCell, type XSheet } from "../xlsx";
+import { openRule, refCode, rulePlain, ruleKind, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
 import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
 
 const AXIS_OF: Record<string, keyof Template["axes"]> = { r: "Y", c: "X", s: "Z" };
@@ -92,6 +94,8 @@ export class TemplateView {
   private marked: { sel: string | null; hl: Set<string>; focus: string | null } = { sel: null, hl: new Set(), focus: null };
   private tableHost = h("div", { class: "table-host" });
   private panelHost = h("div", { class: "panel-host" });
+  private sheetExpanded = false;  // mobile bottom sheet: half or full height
+  private unsubNotes: () => void = onNotesChange(() => { if (this.el.isConnected) this.markNotes(); else this.unsubNotes(); });
   private toolbarHost = h("div");
   private tabsHost = h("div");
   /** release comparison (?vs=): loaded changes, and which release they belong to */
@@ -104,13 +108,27 @@ export class TemplateView {
     this.el = h("main", { class: `workspace${panelCollapsed() ? " panel-collapsed" : ""}` },
       h("section", { class: "sheet" }, this.head(), this.toolbarHost, this.tabsHost, this.t.flags.IsAbstract ? null : this.tableHost),
       this.panelHost);
+    this.paintPin();
     this.update(route);
   }
 
   static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void, compare: string[] = []): Promise<TemplateView> {
     const [tpl, desc] = await Promise.all([loadTemplate(index.release, route.id!), loadDescriptions(index.release)]);
+    addRecent(tpl.code);
     return new TemplateView(index, tpl, desc, route, go, compare);
   }
+
+  private pinButton = h("button", { type: "button", class: "pin", onclick: () => this.togglePinned() });
+  private paintPin(): void {
+    const on = isPinned(this.t.code);
+    this.pinButton.textContent = on ? "★" : "☆";
+    this.pinButton.classList.toggle("on", on);
+    this.pinButton.setAttribute("aria-pressed", String(on));
+    this.pinButton.title = `${on ? t("t.unpin2") : t("t.pin")} (s)`;
+    this.pinButton.setAttribute("aria-label", t("t.pin.tip"));
+  }
+  /** Pin / unpin this template on the home page (key s). */
+  togglePinned(): void { togglePin(this.t.code); this.paintPin(); }
 
   /** Comparison release in effect (only releases a diff was built for). */
   private vs(): string | null { return this.route.vs && this.compare.includes(this.route.vs) ? this.route.vs : null; }
@@ -134,6 +152,12 @@ export class TemplateView {
     this.markChanges();
     this.renderToolbar();
     this.renderPanel();
+  }
+
+  /** Small mark on cells that are on the bookmark list. */
+  private markNotes(): void {
+    const noted = notedCells(this.t.code);
+    for (const [key, td] of this.cellEls) td.classList.toggle("noted", noted.has(key));
   }
 
   /** Markers for new / redefined / (un)blocked cells and changed labels; independent of the source colors. */
@@ -194,10 +218,10 @@ export class TemplateView {
     return h("header", { class: "sheet-head" },
       h("nav", { class: "crumbs", "aria-label": t("t.path") },
         h("a", { href: href({ release: rel, page: "home" }) }, t("t.templates")), "›",
-        fws.map((f, i) => [i ? "," : "", h("a", { href: href({ release: rel, page: "home", fw: f }) }, f)]), "›",
-        [...new Set(inScope.map((m) => m.module))].map((m, i) => [i ? "," : "", h("a", { href: href({ release: rel, page: "home", mod: m }) }, m)]),
+        h("span", {}, fws.map((f, i) => [i ? ", " : "", h("a", { href: href({ release: rel, page: "home", fw: f }) }, f)])), "›",
+        h("span", {}, [...new Set(inScope.map((m) => m.module))].map((m, i) => [i ? ", " : "", h("a", { href: href({ release: rel, page: "home", mod: m }) }, m)])),
         tpl.parent ? ["›", h("a", { href: href({ release: rel, page: "template", id: tpl.parent }) }, tcode(tpl.parent))] : null),
-      h("h1", {}, h("span", { class: "tcode" }, tcode(tpl.code)), tpl.name),
+      h("h1", {}, this.pinButton, h("span", { class: "tcode" }, tcode(tpl.code)), tpl.name),
       tpl.description ? h("p", { class: "muted" }, tpl.description) : null,
       tpl.flags.IsAbstract ? h("div", { class: "notice info" },
         h("p", {}, t("t.abstract")),
@@ -219,26 +243,31 @@ export class TemplateView {
         t("t.pinned", { c: pinned.code, n, cells: n === 1 ? t("t.cell1") : t("t.celln") }),
         h("button", { type: "button", class: "btn small", onclick: () => this.go(this.link({ rule: undefined, row: this.route.row, col: this.route.col })) }, t("t.unpin"), h("kbd", {}, "Esc"))) : "",
       h("div", { class: "toolbar" },
-        h("div", { class: "legend", "aria-label": t("t.legend") },
-          h("span", {}, h("span", { class: "num" }, "5"), t("t.l.count")),
-          h("span", {}, h("span", { class: "sw sel" }), t("t.l.sel")),
-          h("span", {}, h("span", { class: "sw hl" }), t("t.l.hl")),
-          h("span", {}, h("span", { class: "sw void" }), t("t.l.void")),
-          this.t.axes.X.some((x) => x.key) ? h("span", {}, h("span", { class: "sw key" }), t("t.l.key")) : null,
-          this.vs() ? [
-            h("span", {}, h("span", { class: "sw chg-added" }), t("t.l.new")),
-            h("span", {}, h("span", { class: "sw chg-dp" }), t("t.l.dpchg")),
-            h("span", {}, h("span", { class: "sw chg-void" }), t("t.l.voidchg")),
-            h("span", {}, h("span", { class: "sw chg-hdr" }), t("t.l.hdrchg"))] : null,
-          h("span", { class: "hint" }, t("t.l.hint"))),
+        h("form", { class: "goto", onsubmit: (e: Event) => { e.preventDefault(); const inp = (e.currentTarget as HTMLElement).querySelector("input")!; if (this.goto(inp.value)) inp.value = ""; } },
+          h("input", { type: "text", class: "goto-input", placeholder: t("t.goto.ph"), "aria-label": t("t.goto"), title: `${t("t.goto")} (f)`, size: 14 })),
+        h("button", { type: "button", class: `btn small${tableCompact() ? " on" : ""}`, "aria-pressed": String(tableCompact()), title: `${t("t.compact.tip")} (x)`, onclick: () => this.toggleCompact() }, t("t.compact"), h("kbd", {}, "x")),
+        h("button", { type: "button", class: `btn small${hideEmpty() ? " on" : ""}`, "aria-pressed": String(hideEmpty()), title: `${t("t.hideEmpty.tip")} (e)`, onclick: () => this.toggleHideEmpty() }, t("t.hideEmpty"), h("kbd", {}, "e")),
+        h("button", { type: "button", class: "btn small", title: t("t.xlsx.tip"), onclick: () => this.exportXlsx() }, "⤓ ", t("t.xlsx")),
         h("span", { style: "flex:1" }),
         this.compare.length ? h("label", { class: "check" }, t("t.vs.label"), " ",
           h("select", { "aria-label": t("t.vs.label"), title: `${t("t.vs.label")} (v)`,
             onchange: (e: Event) => this.go(this.link({ vs: (e.target as HTMLSelectElement).value || undefined, row: this.route.row, col: this.route.col, hdr: this.route.hdr })) },
             h("option", { value: "" }, t("t.vs.none")),
-            this.compare.map((c) => h("option", { value: c, selected: c === this.vs() }, t("t.vs", { r: c }))))) : null,
-        h("button", { type: "button", class: "btn small", onclick: () => this.togglePanel(), "aria-pressed": String(!collapsed) }, collapsed ? t("t.panel.show") : t("t.panel.hide"), h("kbd", {}, "p")),
+            [...this.compare].reverse().map((c) => h("option", { value: c, selected: c === this.vs() }, t("t.vs", { r: c }))))) : null,
+        h("button", { type: "button", class: "btn small panel-toggle", onclick: () => this.togglePanel(), "aria-pressed": String(!collapsed) }, collapsed ? t("t.panel.show") : t("t.panel.hide"), h("kbd", {}, "p")),
       ),
+      h("div", { class: "legend", "aria-label": t("t.legend") },
+        h("span", {}, h("span", { class: "num" }, "5"), t("t.l.count")),
+        h("span", {}, h("span", { class: "sw sel" }), t("t.l.sel")),
+        h("span", {}, h("span", { class: "sw hl" }), t("t.l.hl")),
+        h("span", {}, h("span", { class: "sw void" }), t("t.l.void")),
+        this.t.axes.X.some((x) => x.key) ? h("span", {}, h("span", { class: "sw key" }), t("t.l.key")) : null,
+        this.vs() ? [
+          h("span", {}, h("span", { class: "sw chg-added" }), t("t.l.new")),
+          h("span", {}, h("span", { class: "sw chg-dp" }), t("t.l.dpchg")),
+          h("span", {}, h("span", { class: "sw chg-void" }), t("t.l.voidchg")),
+          h("span", {}, h("span", { class: "sw chg-hdr" }), t("t.l.hdrchg"))] : null,
+        h("span", { class: "hint" }, t("t.l.hint"))),
     );
   }
 
@@ -258,6 +287,98 @@ export class TemplateView {
     this.renderPanel();
   }
 
+  toggleCompact(): void {
+    setTableCompact(!tableCompact());
+    this.tableHost.classList.toggle("compact", tableCompact());
+    this.renderToolbar();
+  }
+
+  toggleHideEmpty(): void {
+    setHideEmpty(!hideEmpty());
+    this.renderTable();
+    this.markChanges();
+    this.renderToolbar();
+  }
+
+  /** Annotated template as .xlsx (issue #8): layout with data point codes per cell, data points, rules. */
+  exportXlsx(): void {
+    const tpl = this.t;
+    const rel = this.index.release;
+    const sheets = tpl.axes.Z.filter((z) => !z.abstract && !z.key);
+    const sheetCodes = sheets.length ? sheets.slice(0, 40).map((z) => z.code) : [""];
+    const cols = tpl.axes.X.filter((c) => !c.abstract);
+    const rows = tpl.axes.Y;
+    const openRows = Object.keys(tpl.cells).some((k) => k.startsWith("|"));
+    const indent = rowIndent(rows);
+    const colPath = (c: Header) => [...ancestors(tpl.axes.X, c).reverse().map((a) => a.label), c.label].filter(Boolean).join(" › ");
+    const dpText = (cell: CellInfo) => {
+      const dp = cell.dp;
+      if (!dp) return "";
+      return [`dp ${dp.v}`, dp.m ? `${dp.m} ${tpl.dict.metrics[dp.m]?.label ?? ""}`.trim() : "", ...dp.d.map(([d, m]) => `${d} = ${m}`)].filter(Boolean).join("\n");
+    };
+    const title = `${tcode(tpl.code)} – ${tpl.name}`;
+    const meta = t("t.xlsx.meta", { r: rel, d: new Date().toISOString().slice(0, 10) });
+
+    const layout = (z: string): XSheet => {
+      const out: XCell[][] = [[{ v: title, s: "title" }], [meta], []];
+      out.push([{ v: t("t.row"), s: "head" }, { v: "", s: "head" }, ...cols.map((c) => ({ v: colPath(c), s: "head" as const }))]);
+      out.push([{ v: "", s: "head" }, { v: "", s: "head" }, ...cols.map((c) => ({ v: c.code, s: "head" as const }))]);
+      const allRows = openRows ? [...rows, { ...rows[0], id: -1, code: "", label: t("t.everyrow"), parent: null, depth: 0, abstract: false }] : rows;
+      for (const r of allRows) {
+        out.push([{ v: r.id === -1 ? "*" : r.code, s: "code" }, { v: "   ".repeat(indent.get(r.id) ?? 0) + (r.label ?? ""), s: "label" },
+          ...cols.map((c): XCell => {
+            const cell = tpl.cells[key3(r.code, c.code, z)];
+            if (!cell || r.abstract) return { v: "", s: "void" };
+            if (cell.void || cell.excluded) return { v: t("t.void"), s: "void" };
+            return { v: dpText(cell), s: "wrap" };
+          })]);
+      }
+      return { name: z ? `s${z}` : tcode(tpl.code), rows: out, widths: [8, 48, ...cols.map(() => 26)], freeze: { row: 5, col: 2 } };
+    };
+
+    const dps: XCell[][] = [[t("t.row"), t("t.col"), t("t.sheet"), t("t.xlsx.rowLabel"), t("t.xlsx.colLabel"), t("t.dp"), t("t.metric"), t("t.xlsx.metricLabel"),
+      t("t.xlsx.dims"), t("t.xlsx.members"), t("t.void"), t("t.tab.rules")].map((v) => ({ v, s: "head" as const }))];
+    const rowLabel = new Map(rows.map((r) => [r.code, r.label]));
+    const colLabel = new Map(cols.map((c) => [c.code, c.label]));
+    for (const [key, cell] of Object.entries(tpl.cells)) {
+      const [r, c, z] = key.split("|");
+      const dp = cell.dp;
+      dps.push([r || "*", c, z, rowLabel.get(r) ?? "", colLabel.get(c) ?? "", dp?.v ?? null, dp?.m ?? "", dp?.m ? tpl.dict.metrics[dp.m]?.label ?? "" : "",
+        dp ? dp.d.map(([d, m]) => `${d}=${m}`).join("; ") : "", dp ? dp.d.map(([d, m]) => `${tpl.dict.dims[d] ?? d}: ${tpl.dict.members[m] ?? m}`).join("; ") : "",
+        cell.void || cell.excluded ? "x" : "", cell.rules.join(", ")]);
+    }
+    const rules: XCell[][] = [[t("rx.col.rule"), t("t.xlsx.severity"), t("t.xlsx.active"), t("t.xlsx.kind"), t("rx.col.text"), t("t.xlsx.expr"), t("t.xlsx.pre")].map((v) => ({ v, s: "head" as const }))];
+    for (const r of tpl.rules) rules.push([r.code, r.severity ?? "", r.active ? "x" : "", ruleKind(r), rulePlain(r), r.expression, r.precondition?.expression ?? ""]);
+
+    downloadXlsx(`${tpl.code}_${rel}.xlsx`, [
+      ...sheetCodes.map(layout),
+      { name: t("t.xlsx.dpSheet"), rows: dps, widths: [7, 7, 7, 40, 30, 10, 10, 30, 50, 60, 8, 30], freeze: { row: 1, col: 0 } },
+      { name: t("tab.rules.sheet"), rows: rules, widths: [12, 10, 7, 18, 90, 60, 30], freeze: { row: 1, col: 0 } },
+    ]);
+    if (sheets.length > 40) toast(t("t.xlsx.many", { n: sheets.length }));
+  }
+
+  focusGoto(): void { this.toolbarHost.querySelector<HTMLInputElement>(".goto-input")?.focus(); }
+
+  /** "r0150 c0060", "c60", "0150" (a row): select that cell, or the first cell of that row/column. */
+  goto(text: string): boolean {
+    const q = text.trim().toLowerCase();
+    const num4 = (x: string) => x.padStart(4, "0");
+    let row: string | undefined, col: string | undefined;
+    for (const m of q.matchAll(/([rcs]?)\s*(\d{1,4})/g)) {
+      if (m[1] === "c") col = num4(m[2]);
+      else if (m[1] === "r" || (!m[1] && row === undefined)) row = num4(m[2]);
+    }
+    const sheet = this.sheet();
+    const keys = Object.keys(this.t.cells).filter((k) => { const [r, c, z] = k.split("|"); return z === sheet && (row === undefined || r === row) && (col === undefined || c === col); });
+    const pick = (row !== undefined && col !== undefined ? keys : keys.filter((k) => !this.t.cells[k].void))[0] ?? keys[0];
+    if (!pick || (row === undefined && col === undefined)) { toast(t("t.goto.none", { q: text })); return false; }
+    const [r, c] = pick.split("|");
+    this.go(this.link({ row: r, col: c }));
+    requestAnimationFrame(() => this.cellEls.get(pick)?.scrollIntoView({ block: "nearest", inline: "center" }));
+    return true;
+  }
+
   // ------------------------------------------------------------ table
 
   private renderTable(): void {
@@ -267,8 +388,13 @@ export class TemplateView {
     this.cellEls.clear();
     this.grid = [];
     this.marked = { sel: null, hl: new Set(), focus: null };
-    const cols = tpl.axes.X.filter((c) => !c.abstract);
-    let rows = tpl.axes.Y;
+    const reportable = (k: string) => { const c = tpl.cells[k]; return !!c && !c.void && !c.excluded; };
+    const keysOf = Object.keys(tpl.cells).filter((k) => k.endsWith("|" + sheet));
+    const usedRows = new Set(keysOf.filter(reportable).map((k) => k.split("|")[0]));
+    const usedCols = new Set(keysOf.filter(reportable).map((k) => k.split("|")[1]));
+    const hide = hideEmpty();
+    const cols = tpl.axes.X.filter((c) => !c.abstract && (!hide || c.key || usedCols.has(c.code)));
+    let rows = hide ? tpl.axes.Y.filter((r) => r.abstract || usedRows.has(r.code)) : tpl.axes.Y;
     if (Object.keys(tpl.cells).some((k) => k.startsWith("|")))
       rows = [...rows, { id: -1, code: "", label: t("t.everyrow"), parent: null, depth: 0, abstract: false, key: false, adds: [], metric: null }];
     const indent = rowIndent(tpl.axes.Y);
@@ -315,9 +441,11 @@ export class TemplateView {
 
     const table = h("table", { class: "template", "aria-label": `${tcode(tpl.code)} ${tpl.name}` }, thead, tbody);
     const wrap = h("div", { class: "table-wrap" }, table);
+    this.tableHost.classList.toggle("compact", tableCompact());
     wrap.addEventListener("keydown", (e) => this.onGridKey(e));
     this.tableHost.replaceChildren(wrap);
     this.markSelection();
+    this.markNotes();
   }
 
   /** Arrow-key navigation: the grid has a single tab stop (roving tabindex). */
@@ -492,6 +620,9 @@ export class TemplateView {
           h("p", { class: "sub" }, colH?.label ?? "")),
         h("button", { type: "button", class: "icon-btn", title: t("t.copycoord"), "aria-label": t("h.copycell"), onclick: () => this.copyCell() }, "⧉"),
         collapse, close);
+      const k = key3(sel.row, sel.col, sel.sheet);
+      head.append(h("div", { class: "head-note" }, noteWidget("cell", `${tpl.code}|${k}`, this.index.release,
+        `{${refCode({ table: tpl.code, row: sel.row || "*", col: sel.col, sheet: sel.sheet || null })}} ${[rowH?.label, colH?.label].filter(Boolean).join(" · ")}`)));
       tabs = [["dp", t("t.tab.dp"), null], ["rules", t("t.tab.rules"), this.activeRules(cell.rules)]];
       if (this.tab === "info") this.tab = "dp";
       body = () => (this.tab === "rules" ? ruleList(rules, this.handlers()) : this.cellBody(cell, sel));
@@ -507,7 +638,10 @@ export class TemplateView {
       h("button", { type: "button", role: "tab", "aria-selected": String(this.tab === id), onclick: () => this.setTab(id) },
         label, n !== null ? h("span", { class: "n" }, num(n)) : null, id === "changes" ? null : h("kbd", { style: "margin-left:.35rem" }, id === "rules" ? "r" : "d")))) : null;
     const infoOnly = !route.hdr && !cell;
-    this.panelHost.replaceChildren(h("aside", { class: `panel${infoOnly ? " info-only" : ""}`, "aria-label": t("t.details") }, head, tabBar, h("div", { class: "panel-body" }, body())));
+    const grow = h("button", { type: "button", class: "sheet-grow", "aria-label": t("t.sheet.grow"),
+      onclick: (e: Event) => { this.sheetExpanded = !this.sheetExpanded; (e.currentTarget as HTMLElement).closest(".panel")!.classList.toggle("expanded", this.sheetExpanded); } });
+    head.prepend(grow);
+    this.panelHost.replaceChildren(h("aside", { class: `panel${infoOnly ? " info-only" : ""}${this.sheetExpanded ? " expanded" : ""}`, "aria-label": t("t.details") }, head, tabBar, h("div", { class: "panel-body" }, body())));
   }
 
   /** One coordinate as a calm row: "Dimension = Member", codes below, source on the right. */
@@ -551,8 +685,9 @@ export class TemplateView {
     const active = this.activeRules(cell.rules);
     return h("div", {},
       this.cellChange(at),
-      h("div", { class: "src-legend", "aria-hidden": "true" }, h("span", { class: "pill row" }, t("t.row")), h("span", { class: "pill col" }, t("t.col")),
-        tpl.axes.Z.length ? h("span", { class: "pill sheet" }, t("t.sheet")) : null),
+      h("div", { class: "src-legend", "aria-hidden": "true" }, h("span", {}, t("t.src.legend")),
+        h("span", { class: "dot row" }, t("t.row")), h("span", { class: "dot col" }, t("t.col")),
+        tpl.axes.Z.length ? h("span", { class: "dot sheet" }, t("t.sheet")) : null),
       this.section(t("t.metric"), null, [h("li", { class: "coord-row" },
         h("div", { class: "coord-main" },
           h("div", { class: "coord-line" }, h("span", { class: "coord-name" },

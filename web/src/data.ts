@@ -1,3 +1,4 @@
+import { decodeDpShard, decodeTemplate } from "./compact";
 import { lang, LANGS, setLang, type Lang } from "./i18n";
 import type { ChangesSummary, Descriptions, DpShard, Hierarchy, ReleaseIndex, RuleIndexEntry, Template, TemplateChanges } from "./types";
 
@@ -5,12 +6,12 @@ import type { ChangesSummary, Descriptions, DpShard, Hierarchy, ReleaseIndex, Ru
 
 const cache = new Map<string, Promise<unknown>>();
 
-export function getJSON<T>(path: string): Promise<T> {
+export function getJSON<T>(path: string, transform?: (d: Record<string, unknown>) => T): Promise<T> {
   if (!cache.has(path)) {
     const p = fetch(`data/${path}`).then((r) => {
       if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
       return r.json();
-    });
+    }).then((d) => (transform ? transform(d) : d));
     p.catch(() => cache.delete(path));
     cache.set(path, p);
   }
@@ -18,10 +19,10 @@ export function getJSON<T>(path: string): Promise<T> {
 }
 
 export const loadIndex = (rel: string) => getJSON<ReleaseIndex>(`${rel}/index.json`);
-export const loadTemplate = (rel: string, code: string) => getJSON<Template>(`${rel}/templates/${code}.json`);
+export const loadTemplate = (rel: string, code: string) => getJSON<Template>(`${rel}/templates/${code}.json`, decodeTemplate);
 export const loadDescriptions = (rel: string) => getJSON<Descriptions>(`${rel}/dictionary/descriptions.json`);
 export const loadRuleIndex = (rel: string) => getJSON<RuleIndexEntry[]>(`${rel}/rules.json`);
-export const loadDpShard = (rel: string, v: number) => getJSON<DpShard>(`${rel}/dp/${String(v % 100).padStart(2, "0")}.json`);
+export const loadDpShard = (rel: string, v: number) => getJSON<DpShard>(`${rel}/dp/${String(v % 100).padStart(2, "0")}.json`, decodeDpShard);
 export const loadHierarchies = (rel: string, domain: string) => getJSON<Hierarchy[]>(`${rel}/dictionary/hier/${domain}.json`);
 export const loadChanges = (rel: string, from: string) => getJSON<ChangesSummary>(`${rel}/changes/${from}.json`);
 export const loadTemplateChanges = (rel: string, from: string, code: string) => getJSON<TemplateChanges>(`${rel}/changes/${from}/${code}.json`);
@@ -34,7 +35,7 @@ export const loadTemplateChanges = (rel: string, from: string, code: string) => 
 //   #/<rel>/<TEMPLATE>[/r<row>/c<col>][/s<sheet>][/h<axis><code>]
 //   (open rows: r*)
 
-export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template" | "rules" | "changes" | "dp";
+export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template" | "rules" | "changes" | "dp" | "search" | "notes";
 
 export interface Route {
   release?: string;
@@ -61,7 +62,7 @@ export const loadReleases = () => getJSON<{ current: string; releases: ReleaseIn
 
 // path words are language-neutral; the older German ones are still understood
 const KEYWORDS: Record<string, Page> = {
-  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric", rules: "rules", changes: "changes", dp: "dp",
+  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric", rules: "rules", changes: "changes", dp: "dp", search: "search", notes: "notes",
   modell: "model", dimensionen: "dims", metriken: "metrics", metrik: "metric",
 };
 
@@ -104,9 +105,11 @@ export function href(r: Route, l: Lang = lang()): string {
     case "metrics": parts.push("metrics"); break;
     case "dim": parts.push("dim", r.id ?? ""); break;
     case "metric": parts.push("metric", r.id ?? ""); break;
-    case "rules": parts.push("rules"); break;
+    case "rules": parts.push("rules"); if (r.id) parts.push(r.id); break;
     case "changes": parts.push("changes"); break;
     case "dp": parts.push("dp", r.id ?? ""); break;
+    case "search": parts.push("search", r.id ?? ""); break;
+    case "notes": parts.push("notes"); break;
     case "template":
       parts.push(r.id ?? "");
       if (r.row !== undefined && r.col !== undefined) parts.push("r" + (r.row === "" ? "*" : r.row), "c" + r.col);
