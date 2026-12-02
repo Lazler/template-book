@@ -3,7 +3,8 @@ import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
 import { addRecent, copy, hideEmpty, isPinned, panelCollapsed, setHideEmpty, setPanelCollapsed, setTableCompact, tableCompact, toast, togglePin } from "../prefs";
 import { noteWidget, notedCells, onNotesChange } from "../notes";
-import { openRule, refCode, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
+import { downloadXlsx, type XCell, type XSheet } from "../xlsx";
+import { openRule, refCode, rulePlain, ruleKind, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
 import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
 
 const AXIS_OF: Record<string, keyof Template["axes"]> = { r: "Y", c: "X", s: "Z" };
@@ -246,6 +247,7 @@ export class TemplateView {
           h("input", { type: "text", class: "goto-input", placeholder: t("t.goto.ph"), "aria-label": t("t.goto"), title: `${t("t.goto")} (f)`, size: 14 })),
         h("button", { type: "button", class: `btn small${tableCompact() ? " on" : ""}`, "aria-pressed": String(tableCompact()), title: `${t("t.compact.tip")} (x)`, onclick: () => this.toggleCompact() }, t("t.compact"), h("kbd", {}, "x")),
         h("button", { type: "button", class: `btn small${hideEmpty() ? " on" : ""}`, "aria-pressed": String(hideEmpty()), title: `${t("t.hideEmpty.tip")} (e)`, onclick: () => this.toggleHideEmpty() }, t("t.hideEmpty"), h("kbd", {}, "e")),
+        h("button", { type: "button", class: "btn small", title: t("t.xlsx.tip"), onclick: () => this.exportXlsx() }, "⤓ ", t("t.xlsx")),
         h("span", { style: "flex:1" }),
         this.compare.length ? h("label", { class: "check" }, t("t.vs.label"), " ",
           h("select", { "aria-label": t("t.vs.label"), title: `${t("t.vs.label")} (v)`,
@@ -296,6 +298,64 @@ export class TemplateView {
     this.renderTable();
     this.markChanges();
     this.renderToolbar();
+  }
+
+  /** Annotated template as .xlsx (issue #8): layout with data point codes per cell, data points, rules. */
+  exportXlsx(): void {
+    const tpl = this.t;
+    const rel = this.index.release;
+    const sheets = tpl.axes.Z.filter((z) => !z.abstract && !z.key);
+    const sheetCodes = sheets.length ? sheets.slice(0, 40).map((z) => z.code) : [""];
+    const cols = tpl.axes.X.filter((c) => !c.abstract);
+    const rows = tpl.axes.Y;
+    const openRows = Object.keys(tpl.cells).some((k) => k.startsWith("|"));
+    const indent = rowIndent(rows);
+    const colPath = (c: Header) => [...ancestors(tpl.axes.X, c).reverse().map((a) => a.label), c.label].filter(Boolean).join(" › ");
+    const dpText = (cell: CellInfo) => {
+      const dp = cell.dp;
+      if (!dp) return "";
+      return [`dp ${dp.v}`, dp.m ? `${dp.m} ${tpl.dict.metrics[dp.m]?.label ?? ""}`.trim() : "", ...dp.d.map(([d, m]) => `${d} = ${m}`)].filter(Boolean).join("\n");
+    };
+    const title = `${tcode(tpl.code)} – ${tpl.name}`;
+    const meta = t("t.xlsx.meta", { r: rel, d: new Date().toISOString().slice(0, 10) });
+
+    const layout = (z: string): XSheet => {
+      const out: XCell[][] = [[{ v: title, s: "title" }], [meta], []];
+      out.push([{ v: t("t.row"), s: "head" }, { v: "", s: "head" }, ...cols.map((c) => ({ v: colPath(c), s: "head" as const }))]);
+      out.push([{ v: "", s: "head" }, { v: "", s: "head" }, ...cols.map((c) => ({ v: c.code, s: "head" as const }))]);
+      const allRows = openRows ? [...rows, { ...rows[0], id: -1, code: "", label: t("t.everyrow"), parent: null, depth: 0, abstract: false }] : rows;
+      for (const r of allRows) {
+        out.push([{ v: r.id === -1 ? "*" : r.code, s: "code" }, { v: "   ".repeat(indent.get(r.id) ?? 0) + (r.label ?? ""), s: "label" },
+          ...cols.map((c): XCell => {
+            const cell = tpl.cells[key3(r.code, c.code, z)];
+            if (!cell || r.abstract) return { v: "", s: "void" };
+            if (cell.void || cell.excluded) return { v: t("t.void"), s: "void" };
+            return { v: dpText(cell), s: "wrap" };
+          })]);
+      }
+      return { name: z ? `s${z}` : tcode(tpl.code), rows: out, widths: [8, 48, ...cols.map(() => 26)], freeze: { row: 5, col: 2 } };
+    };
+
+    const dps: XCell[][] = [[t("t.row"), t("t.col"), t("t.sheet"), t("t.xlsx.rowLabel"), t("t.xlsx.colLabel"), t("t.dp"), t("t.metric"), t("t.xlsx.metricLabel"),
+      t("t.xlsx.dims"), t("t.xlsx.members"), t("t.void"), t("t.tab.rules")].map((v) => ({ v, s: "head" as const }))];
+    const rowLabel = new Map(rows.map((r) => [r.code, r.label]));
+    const colLabel = new Map(cols.map((c) => [c.code, c.label]));
+    for (const [key, cell] of Object.entries(tpl.cells)) {
+      const [r, c, z] = key.split("|");
+      const dp = cell.dp;
+      dps.push([r || "*", c, z, rowLabel.get(r) ?? "", colLabel.get(c) ?? "", dp?.v ?? null, dp?.m ?? "", dp?.m ? tpl.dict.metrics[dp.m]?.label ?? "" : "",
+        dp ? dp.d.map(([d, m]) => `${d}=${m}`).join("; ") : "", dp ? dp.d.map(([d, m]) => `${tpl.dict.dims[d] ?? d}: ${tpl.dict.members[m] ?? m}`).join("; ") : "",
+        cell.void || cell.excluded ? "x" : "", cell.rules.join(", ")]);
+    }
+    const rules: XCell[][] = [[t("rx.col.rule"), t("t.xlsx.severity"), t("t.xlsx.active"), t("t.xlsx.kind"), t("rx.col.text"), t("t.xlsx.expr"), t("t.xlsx.pre")].map((v) => ({ v, s: "head" as const }))];
+    for (const r of tpl.rules) rules.push([r.code, r.severity ?? "", r.active ? "x" : "", ruleKind(r), rulePlain(r), r.expression, r.precondition?.expression ?? ""]);
+
+    downloadXlsx(`${tpl.code}_${rel}.xlsx`, [
+      ...sheetCodes.map(layout),
+      { name: t("t.xlsx.dpSheet"), rows: dps, widths: [7, 7, 7, 40, 30, 10, 10, 30, 50, 60, 8, 30], freeze: { row: 1, col: 0 } },
+      { name: t("tab.rules.sheet"), rows: rules, widths: [12, 10, 7, 18, 90, 60, 30], freeze: { row: 1, col: 0 } },
+    ]);
+    if (sheets.length > 40) toast(t("t.xlsx.many", { n: sheets.length }));
   }
 
   focusGoto(): void { this.toolbarHost.querySelector<HTMLInputElement>(".goto-input")?.focus(); }
