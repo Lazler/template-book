@@ -3,6 +3,7 @@
 
     python pipeline/build_diff.py web/public/data 4.1 4.2
     python pipeline/build_diff.py web/public/data --consecutive      # every pair of neighbouring releases
+    python pipeline/build_diff.py web/public/data --all              # every release against every older one
 
 Cells are matched by template code and row/column/sheet codes. A cell whose data point id
 (VariableID) differs counts as "changed meaning"; renamed codes with the same id do not count.
@@ -138,15 +139,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out_dir", type=Path)
     ap.add_argument("releases", nargs="*", help="FROM TO")
-    ap.add_argument("--consecutive", action="store_true")
+    ap.add_argument("--consecutive", action="store_true", help="each release against its predecessor")
+    ap.add_argument("--all", action="store_true", help="each release against every older release")
     args = ap.parse_args()
-    if args.consecutive:
+    if args.all:
+        order = release_order(args.out_dir)
+        pairs = [(a, b) for i, b in enumerate(order) for a in order[:i]]
+    elif args.consecutive:
         order = release_order(args.out_dir)
         pairs = list(zip(order, order[1:]))
     elif len(args.releases) == 2:
         pairs = [tuple(args.releases)]
     else:
-        ap.error("give FROM TO or --consecutive")
+        ap.error("give FROM TO, --consecutive or --all")
     for frm, to in pairs:
         build(args.out_dir, frm, to)
     # make the available comparisons known to the frontend
@@ -154,7 +159,8 @@ def main() -> int:
     if rp.exists():
         r = load(rp)
         for info in r["releases"]:
-            info["compare"] = sorted(p.stem for p in (args.out_dir / info["code"] / "changes").glob("*.json")) \
+            info["compare"] = sorted((p.stem for p in (args.out_dir / info["code"] / "changes").glob("*.json")),
+                                     key=lambda c: [int(x) if x.isdigit() else x for x in c.split(".")]) \
                 if (args.out_dir / info["code"] / "changes").exists() else []
         rp.write_text(json.dumps(r, ensure_ascii=False, indent=1))
     return 0

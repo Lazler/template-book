@@ -63,8 +63,8 @@ def main() -> int:
         for code in rel.get("builds", [rel["code"]]):
             subprocess.run([sys.executable, str(HERE / "build_site.py"), str(parquet), str(args.out), *selection,
                             "--release", code], check=True)
-    # what changed between neighbouring releases (needs all releases built)
-    subprocess.run([sys.executable, str(HERE / "build_diff.py"), str(args.out), "--consecutive"], check=True)
+    # what changed between any two releases (needs all releases built)
+    subprocess.run([sys.executable, str(HERE / "build_diff.py"), str(args.out), "--all"], check=True)
     return 0
 
 
