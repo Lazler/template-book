@@ -20,6 +20,12 @@ Rahmen: GitHub Pages (statisch), Aufbereitung per GitHub Actions, keine Server-K
                               GitHub Release "dpm-4.2" (Rohdaten für Analysen, Diffs)
 ```
 
+**Kompaktes Format** (`pipeline/compact.py`, im Browser `web/src/compact.ts`): Bögen und `dp/NN.json` stehen mit
+`"fmt": 2` auf der Platte. Regeltexte enthalten beide Sprachen in einer Liste (nur abweichende Wörter doppelt),
+Labels und Dimension/Member-Paare stehen einmal je Datei und werden per Index referenziert, Standardwerte
+fehlen. Der Browser stellt beim Laden die lesbare Struktur wieder her. Ergebnis: Bögen −56 %, Datenpunkte −38 %,
+alle fünf Releases von ca. 480 auf ca. 290 MB.
+
 ### Stufe 1 – Export (`pipeline/export_mdb.py`, fertig)
 
 * `mdb-tables` / `mdb-schema` / `mdb-export` lesen die `.accdb`, DuckDB schreibt typisierte Parquet-Dateien (zstd).
@@ -40,7 +46,7 @@ Fallstricke, die das Skript bereits behandelt:
 ### Stufe 2 – Build (`pipeline/build_site.py`, `build_rules.py`, `rule_text.py`)
 
 Python + DuckDB erzeugen aus den Parquet-Dateien vorverdaute JSON-Dateien. Gebaut werden alle Bögen
-der Rahmenwerke aus `config/dpm.json` (aktuell FINREP und COREP: 342 Bögen, ca. 40 s, 51 MB, gzip ca. 1/10):
+der Rahmenwerke aus `config/dpm.json` (aktuell FINREP und COREP: 342 Bögen, ca. 40 s, ca. 55 MB je Release):
 
 ```
 web/public/data/
@@ -49,6 +55,7 @@ web/public/data/
   4.2/templates/<CODE>.json            Achsen mit Hierarchie und dem, was jede Überschrift beiträgt (adds/metric),
                                        Schlüsselspalten/-blätter mit erlaubten Werten, Zellen (Datenpunkt als Codes
                                        + Herkunft jeder Koordinate), Regeln, Wörterbuch der Labels dieses Bogens
+                                       (kompakt gespeichert, siehe unten)
   4.2/dictionary/dimensions.json       alle verwendeten Dimensionen (Domäne, Member, Bögen, Zellen)
   4.2/dictionary/metrics.json          alle verwendeten Metriken
   4.2/dictionary/dim/<code>.json       eine Dimension: Domäne, alle Member mit Nutzung, Zellen je Bogen
@@ -142,7 +149,7 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 Allgemein:
 
 * Template-Codes mit Unterstrich: `F_01.01`, `C_01.00`. Es gibt Varianten, z. B. `F_01.01.dp`.
-* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**. `build_site.py --release 4.1` baut einen älteren Stand; `config/dpm.json` listet unter `builds`, welche gebaut werden (aktuell alle fünf, zusammen ca. 285 MB, ca. 3 min).
+* Versionierung überall über `StartReleaseID` (inklusiv) / `EndReleaseID` (exklusiv, `NULL` = gültig). Die Releases 3.4 … 4.2 stecken alle in einer Datei – **Release-Vergleiche gehen also schon mit einer einzigen Datenbank**. `build_site.py --release 4.1` baut einen älteren Stand; `config/dpm.json` listet unter `builds`, welche gebaut werden (aktuell alle fünf, zusammen ca. 290 MB, ca. 3 min).
 * Codes: Bis 3.5 klassische DPM-Codes (`mi53`, `BAS`, `eba_BA:x6`), ab 4.0 die `q`-Codes (`qCCB`, `eba_qFI:qx2074`). Stabil über Releases ist die `VariableID` – Grundlage für den Release-Vergleich.
 * Release 4.2 hat `Status = 'validation'` (nicht `released`) – im Frontend kennzeichnen.
 * Access-Booleans sind `0` / `-1`.

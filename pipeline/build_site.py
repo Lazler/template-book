@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_rules import build_rules, prepare_rule_tables  # noqa: E402
 from common import clean, flag, rows  # noqa: E402
+from compact import encode, encode_dp_shard  # noqa: E402
 from dpm_sql import connect  # noqa: E402
 
 MAX_CELLS_PER_TEMPLATE_IN_DICT = 60   # cells listed per template on a dimension/metric page
@@ -451,7 +452,7 @@ def main() -> int:
     labels = {"dims": {}, "members": {}, "metrics": {}}
     for n, tv in enumerate(templates, 1):
         t = builder.build(tv)
-        write_json(out / "templates" / f"{t['code']}.json", t)
+        write_json(out / "templates" / f"{t['code']}.json", encode(t))
         for axis, letter in (("Y", "r"), ("X", "c"), ("Z", "s")):
             for hd in t["axes"][axis]:
                 if hd["label"]:
@@ -527,7 +528,7 @@ def main() -> int:
             sh["dict"]["dims"][d] = labels["dims"].get(d)
             sh["dict"]["members"][m] = labels["members"].get(m)
     for i, sh in shards.items():
-        write_json(out / "dp" / f"{i:02d}.json", sh)
+        write_json(out / "dp" / f"{i:02d}.json", encode_dp_shard(sh))
     stats["rules"] = len(rules_idx)
     stats["datapoints"] = len(dps)
     # cells.json: lets the search find cells by business terms spread over metric and members

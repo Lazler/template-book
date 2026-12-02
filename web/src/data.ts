@@ -1,3 +1,4 @@
+import { decodeDpShard, decodeTemplate } from "./compact";
 import { lang, LANGS, setLang, type Lang } from "./i18n";
 import type { ChangesSummary, Descriptions, DpShard, Hierarchy, ReleaseIndex, RuleIndexEntry, Template, TemplateChanges } from "./types";
 
@@ -5,12 +6,12 @@ import type { ChangesSummary, Descriptions, DpShard, Hierarchy, ReleaseIndex, Ru
 
 const cache = new Map<string, Promise<unknown>>();
 
-export function getJSON<T>(path: string): Promise<T> {
+export function getJSON<T>(path: string, transform?: (d: Record<string, unknown>) => T): Promise<T> {
   if (!cache.has(path)) {
     const p = fetch(`data/${path}`).then((r) => {
       if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
       return r.json();
-    });
+    }).then((d) => (transform ? transform(d) : d));
     p.catch(() => cache.delete(path));
     cache.set(path, p);
   }
@@ -18,10 +19,10 @@ export function getJSON<T>(path: string): Promise<T> {
 }
 
 export const loadIndex = (rel: string) => getJSON<ReleaseIndex>(`${rel}/index.json`);
-export const loadTemplate = (rel: string, code: string) => getJSON<Template>(`${rel}/templates/${code}.json`);
+export const loadTemplate = (rel: string, code: string) => getJSON<Template>(`${rel}/templates/${code}.json`, decodeTemplate);
 export const loadDescriptions = (rel: string) => getJSON<Descriptions>(`${rel}/dictionary/descriptions.json`);
 export const loadRuleIndex = (rel: string) => getJSON<RuleIndexEntry[]>(`${rel}/rules.json`);
-export const loadDpShard = (rel: string, v: number) => getJSON<DpShard>(`${rel}/dp/${String(v % 100).padStart(2, "0")}.json`);
+export const loadDpShard = (rel: string, v: number) => getJSON<DpShard>(`${rel}/dp/${String(v % 100).padStart(2, "0")}.json`, decodeDpShard);
 export const loadHierarchies = (rel: string, domain: string) => getJSON<Hierarchy[]>(`${rel}/dictionary/hier/${domain}.json`);
 export const loadChanges = (rel: string, from: string) => getJSON<ChangesSummary>(`${rel}/changes/${from}.json`);
 export const loadTemplateChanges = (rel: string, from: string, code: string) => getJSON<TemplateChanges>(`${rel}/changes/${from}/${code}.json`);

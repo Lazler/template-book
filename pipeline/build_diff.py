@@ -19,6 +19,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compact import decode  # noqa: E402
+
 
 def load(p: Path):
     return json.loads(p.read_text())
@@ -114,8 +117,8 @@ def build(out: Path, frm: str, to: str) -> None:
     new_codes = {t["code"]: t for t in ni["templates"]}
     summary = []
     for code in sorted(set(old_codes) | set(new_codes)):
-        old = load(out / frm / "templates" / f"{code}.json") if code in old_codes else None
-        new = load(out / to / "templates" / f"{code}.json") if code in new_codes else None
+        old = decode(load(out / frm / "templates" / f"{code}.json")) if code in old_codes else None
+        new = decode(load(out / to / "templates" / f"{code}.json")) if code in new_codes else None
         d = diff_template(old, new)
         write(out / to / "changes" / frm / f"{code}.json", {"from": frm, "to": to, **d})
         entry = new_codes.get(code) or old_codes[code]
