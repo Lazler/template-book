@@ -114,8 +114,10 @@ def counts(d: dict) -> dict:
 
 def build(out: Path, frm: str, to: str) -> None:
     oi, ni = load(out / frm / "index.json"), load(out / to / "index.json")
-    old_codes = {t["code"]: t for t in oi["templates"]}
-    new_codes = {t["code"]: t for t in ni["templates"]}
+    # only frameworks built in both releases (newer releases may carry more frameworks)
+    common = set(oi["frameworks"]) & set(ni["frameworks"])
+    old_codes = {t["code"]: t for t in oi["templates"] if common & set(t["frameworks"])}
+    new_codes = {t["code"]: t for t in ni["templates"] if common & set(t["frameworks"])}
     summary = []
     for code in sorted(set(old_codes) | set(new_codes)):
         old = decode(load(out / frm / "templates" / f"{code}.json")) if code in old_codes else None

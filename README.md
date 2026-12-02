@@ -1,7 +1,7 @@
 # template-book
 
 All EBA reporting templates as one usable book. Source is the EBA DPM 2.0 database.
-Browse FINREP and COREP templates, see every cell's data point (metric, dimensions, where each
+Browse all EBA reporting frameworks (FINREP, COREP, AE, Pillar 3, DORA, …), see every cell's data point (metric, dimensions, where each
 coordinate comes from) and its validation rules in plain language – in English or German.
 
 Die öffentliche DPM-2.0-Datenbank der EBA (MS Access) wird nach Parquet exportiert, mit DuckDB
@@ -12,7 +12,15 @@ Klick auf eine Zelle zeigt Datenpunkt, Dimensionen und Validierungsregeln im Kla
 
 ![Wie eine Zelle ihre Bedeutung bekommt](docs/screenshot-datenmodell.png)
 
-Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken, globaler Suche (Strg K) inklusive Fachsuche nach Zellen, Startseite nach EBA-Themen mit angehefteten und zuletzt geöffneten Bögen, Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, Release-Vergleich, Regel-Explorer, Datenpunkt-Seiten und Hierarchien.
+Stand: FINREP und COREP für alle Releases von 3.4 bis 4.3, dazu alle 21 Rahmenwerke für die beiden neuesten Releases (rund 1.000 Bögen). Mit dabei:
+
+* Erklärseite zum Datenmodell, Verzeichnis der Dimensionen und Metriken mit Hierarchien
+* Suche (Strg K) über Codes, Labels, EBA-Definitionen und Regeltexte sowie Fachsuche nach Zellen
+* Startseite nach EBA-Themen mit angehefteten und zuletzt geöffneten Bögen
+* Release-Vergleich zwischen beliebigen Releases, Regel-Explorer, Datenpunkt-Seiten
+* Excel-Export je Bogen (annotiert) und eine Merkliste mit Notizen, nur lokal im Browser
+* Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, auch auf dem Handy nutzbar
+* Neue EBA-Releases erkennt ein wöchentlicher Workflow; die Parquet-Exporte hängen an den [GitHub Releases](https://github.com/Lazler/template-book/releases) ([Anleitung](docs/PARQUET.md))
 
 * Architektur und Schema-Erkenntnisse: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 * Welche Releases und Bögen gebaut werden: [config/dpm.json](config/dpm.json)
@@ -25,11 +33,15 @@ Stand: alle FINREP- und COREP-Bögen der Releases 3.4 bis 4.2, mit Erklärseite 
 | `pipeline/build_site.py` | Parquet → JSON je Bogen (Layout, Datenpunkte mit Herkunft) und Verzeichnis |
 | `pipeline/build_rules.py` | Regeln eines Bogens sammeln, zusammenfassen, Klartext erzeugen |
 | `pipeline/rule_text.py` | Regelbaum (`OperationNode`) → deutscher Klartext |
-| `pipeline/build_diff.py` | Vergleich aufeinanderfolgender Releases (Zellen, Beschriftungen, Regeln) |
+| `pipeline/compact.py` | Kompaktes Dateiformat der Bögen und Datenpunkte (Gegenstück: `web/src/compact.ts`) |
+| `pipeline/build_diff.py` | Vergleich zweier Releases (Zellen, Beschriftungen, Regeln) |
+| `pipeline/check_releases.py` | Sucht auf der EBA-Seite nach einer neueren DPM-Datenbank |
 | `pipeline/ci_build.py` | Download → Export → Build für alle Releases aus `config/dpm.json` |
 | `pipeline/dpm_sql.py` | Ad-hoc-SQL auf einem Export, Beispiele in [docs/explore.sql](docs/explore.sql) |
 | `web/` | Frontend (Vite + TypeScript, ohne Framework) |
 | `.github/workflows/pages.yml` | Build und Deployment nach GitHub Pages |
+| `.github/workflows/check-releases.yml` | Wöchentlich: neue EBA-Datenbank → Pull Request |
+| `.github/workflows/parquet-release.yml` | Parquet-Export als GitHub-Release-Anhang |
 
 ## Lokal starten
 
@@ -44,5 +56,6 @@ Tests: `python -m unittest discover -s tests`
 
 ## Neues Release oder weitere Bögen
 
-`config/dpm.json` ergänzen: neue Release-URL von der EBA-Seite oder weitere Rahmenwerke (z. B. `"AE"`).
-Der Workflow baut bei jedem Push auf `main` neu.
+Neue Datenbanken meldet der Workflow „Check for new EBA releases“ als Pull Request. Von Hand: in `config/dpm.json`
+die Download-URL ersetzen, `frameworks` bzw. `all_frameworks_latest` anpassen. Der Workflow baut bei jedem Push auf
+`main` neu.

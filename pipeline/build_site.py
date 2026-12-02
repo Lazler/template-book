@@ -33,6 +33,8 @@ from common import clean, flag, rows  # noqa: E402
 from compact import encode, encode_dp_shard  # noqa: E402
 from dpm_sql import connect  # noqa: E402
 
+# order of frameworks in the navigation when all are built (others follow alphabetically)
+FW_ORDER = ["FINREP", "COREP", "AE", "FP", "IF", "IRRBB", "ESG", "RES", "MREL", "PILLAR3", "SBP", "REM", "DORA"]
 MAX_CELLS_PER_TEMPLATE_IN_DICT = 60   # cells listed per template on a dimension/metric page
 MAX_KEY_VALUES = 400                  # allowed values listed for a key column
 
@@ -256,7 +258,7 @@ def list_templates(con, rel: int, frameworks: list[str] | None, codes: list[str]
         if codes is not None:
             keep = t["Code"] in codes
         else:
-            keep = any(m["framework"] in frameworks for m in t["modules"])
+            keep = any(frameworks == ["ALL"] or m["framework"] in frameworks for m in t["modules"])
         if keep:
             out.append(t)
     return sorted(out, key=lambda t: t["Code"])
@@ -409,7 +411,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("parquet_dir", type=Path)
     ap.add_argument("out_dir", type=Path)
-    ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"])
+    ap.add_argument("--frameworks", nargs="+", default=["FINREP", "COREP"], help="framework codes, or ALL")
     ap.add_argument("--tables", nargs="+", help="only these templates (overrides --frameworks)")
     ap.add_argument("--release", help="release code to build, e.g. 4.1 (default: the database's current release)")
     args = ap.parse_args()
@@ -435,7 +437,7 @@ def main() -> int:
         pid_of.setdefault(lk.prop(pid)[0], pid)
 
     # navigation is limited to the selected frameworks (a template can also sit in modules of others)
-    fw_sel = None if args.tables else args.frameworks
+    fw_sel = None if args.tables or args.frameworks == ["ALL"] else args.frameworks
     in_scope = (lambda m: m["framework"] in fw_sel) if fw_sel else (lambda m: True)
     index, frameworks_of, names = [], {}, {}
     # global search: header labels, members, rule codes (written to search.json)
@@ -563,7 +565,7 @@ def main() -> int:
             if in_scope(m):
                 modules[m["module"]] = {k: m[k] for k in ("framework", "framework_name", "module", "module_name", "version", "from", "to")}
     present = {m["framework"] for m in modules.values()}
-    fw_order = [f for f in fw_sel if f in present] if fw_sel else sorted(present)
+    fw_order = [f for f in fw_sel if f in present] if fw_sel else sorted(present, key=lambda f: (FW_ORDER.index(f) if f in FW_ORDER else len(FW_ORDER), f))
     write_json(out / "index.json", {
         "release": rel_code, "date": release["Date"], "status": release["Status"],
         "frameworks": fw_order,

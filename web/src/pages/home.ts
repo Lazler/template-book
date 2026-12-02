@@ -144,7 +144,7 @@ export function homePage(index: ReleaseIndex, route: Route): HTMLElement {
   renderQuick();
   render();
   return h("main", { class: "page" },
-    h("h1", {}, tx("home.title", { f: index.frameworks.join(tx("and")) })),
+    h("h1", {}, index.frameworks.length <= 3 ? tx("home.title", { f: index.frameworks.join(tx("and")) }) : tx("home.title.n", { n: index.frameworks.length })),
     h("p", { class: "lead" }, tx("home.lead", { r: index.release, t: num(index.templates.length), d: num(index.dimensions), m: num(index.metrics) }),
       tx("home.new"), h("a", { href: href({ release: rel, page: "model" }) }, tx("home.newlink")), "."),
     tipSeen() ? null : h("div", { class: "notice info first-tip", role: "note" },

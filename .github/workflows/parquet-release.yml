@@ -1,0 +1,54 @@
+name: Publish Parquet exports
+
+# The Parquet export of each DPM database as an asset of a GitHub release "dpm-<code>",
+# for own analyses with DuckDB or pandas (see docs/PARQUET.md).
+on:
+  push:
+    branches: [main]
+    paths: ["config/dpm.json", "pipeline/export_mdb.py", "docs/PARQUET.md", ".github/workflows/parquet-release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mdbtools
+        run: sudo apt-get update && sudo apt-get install -y mdbtools
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      # same cache as the site build: usually nothing has to be downloaded again
+      - name: Cache DPM exports
+        uses: actions/cache@v4
+        with:
+          path: data/parquet
+          key: dpm-parquet-${{ hashFiles('config/dpm.json', 'pipeline/export_mdb.py') }}
+
+      - name: Download and export
+        run: python pipeline/ci_build.py --export-only
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for code in $(python -c "import json; print(' '.join(r['code'] for r in json.load(open('config/dpm.json'))['releases']))"); do
+            tag="dpm-${code}"
+            asset="dpm-${code}-parquet.zip"
+            (cd "data/parquet/${code}" && zip -q -r "${GITHUB_WORKSPACE}/${asset}" .)
+            cp pipeline/dpm_sql.py "dpm_sql.py"
+            if ! gh release view "$tag" >/dev/null 2>&1; then
+              gh release create "$tag" --title "DPM 2.0 Datenbank ${code} (Parquet)" --notes-file docs/PARQUET.md --latest=false
+            else
+              gh release edit "$tag" --notes-file docs/PARQUET.md
+            fi
+            gh release upload "$tag" "$asset" dpm_sql.py --clobber
+          done

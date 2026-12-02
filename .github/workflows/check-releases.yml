@@ -1,0 +1,50 @@
+name: Check for new EBA releases
+
+# Weekly look at the EBA "Reporting frameworks" pages. If there is a newer DPM 2.0 database than the one
+# in config/dpm.json, open a pull request that switches to it. Merging the pull request rebuilds the site.
+on:
+  schedule:
+    - cron: "23 5 * * 1"   # Mondays, 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - id: check
+        run: python pipeline/check_releases.py --update
+
+      - name: Open a pull request
+        if: steps.check.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.check.outputs.code }}
+          URL: ${{ steps.check.outputs.url }}
+          NAME: ${{ steps.check.outputs.name }}
+        run: |
+          branch="dpm/${CODE}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Branch $branch exists already, nothing to do."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Neue DPM-2.0-Datenbank $CODE"
+          git push origin "$branch"
+          body=$(printf 'Die EBA hat eine neue DPM-2.0-Datenbank veröffentlicht: **%s**\n\n%s\n\nDieser PR trägt sie in `config/dpm.json` ein. Nach dem Merge lädt der Workflow „Build and deploy site“ die Datenbank, baut alle enthaltenen Releases ab 3.4 und veröffentlicht die Seite.\n\nVor dem Merge prüfen: Hat die EBA neue Rahmenwerke oder Layouts eingeführt, die der Build noch nicht kennt?' "$NAME" "$URL")
+          # needs "Allow GitHub Actions to create and approve pull requests" in the repository settings;
+          # without it, fall back to an issue so the find is not lost
+          gh pr create --base main --head "$branch" --title "Neue DPM-Datenbank $CODE" --body "$body" \
+            || gh issue create --title "Neue DPM-Datenbank $CODE" --body "$body
+
+          Branch \`$branch\` ist vorbereitet; Pull Request bitte von Hand öffnen."

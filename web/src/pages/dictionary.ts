@@ -11,7 +11,7 @@ let listFw = "";
 
 function fwFilter(index: ReleaseIndex, onChange: () => void): HTMLElement {
   return h("select", { "aria-label": t("framework"), onchange: (e: Event) => { listFw = (e.target as HTMLSelectElement).value; onChange(); } },
-    h("option", { value: "" }, t("d.both", { f: index.frameworks.join(t("and")) })),
+    h("option", { value: "" }, index.frameworks.length <= 3 ? t("d.both", { f: index.frameworks.join(t("and")) }) : t("home.allfw")),
     index.frameworks.map((f) => h("option", { value: f, selected: f === listFw }, t("d.only", { f }))));
 }
 
@@ -170,7 +170,7 @@ export async function dimPage(index: ReleaseIndex, code: string): Promise<HTMLEl
       h("div", { class: "filters" },
         h("input", { type: "search", placeholder: t("dd.search"), "aria-label": t("dd.searchlabel"), oninput: (e: Event) => { q = (e.target as HTMLInputElement).value.toLowerCase(); renderMembers(); } }),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: onlyUsed, onchange: (e: Event) => { onlyUsed = (e.target as HTMLInputElement).checked; renderMembers(); } }),
-          t("dd.onlyused", { f: index.frameworks.join("/") }))),
+          t("dd.onlyused", { f: index.frameworks.length <= 3 ? index.frameworks.join("/") : t("dd.theseFw", { n: index.frameworks.length }) }))),
       h("div", { class: "table-scroll" }, h("table", { class: "list" },
         h("thead", {}, h("tr", {}, h("th", {}, t("t.member")), h("th", {}, t("dd.code")), h("th", { class: "num" }, t("d.col.cells")))), memberBody)),
     ),
