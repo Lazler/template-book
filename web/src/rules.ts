@@ -1,6 +1,7 @@
 import { href } from "./data";
 import { h } from "./dom";
 import { lang, num, t } from "./i18n";
+import { noteWidget } from "./notes";
 import type { Axis, RefSeg, Rule, Segment } from "./types";
 
 export const AXIS_PREFIX: Record<Axis, string> = { row: "r", col: "c", sheet: "s" };
@@ -128,6 +129,7 @@ function ruleDetail(rule: Rule, hd: RuleHandlers): HTMLElement {
         pinned ? t("r.unpin") : t("r.pin"), h("kbd", {}, "m")),
       h("button", { type: "button", class: "btn small", onclick: () => hd.onCopyLink(rule) }, t("r.copylink")),
     ),
+    noteWidget("rule", rule.code, hd.release, rulePlain(rule).slice(0, 140)),
     h("details", {},
       h("summary", {}, t("r.xl")),
       h("pre", { class: "expr" }, rule.expression),

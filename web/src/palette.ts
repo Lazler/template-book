@@ -181,7 +181,7 @@ function shortcuts(): [string, [string, string[]][]][] {
   return [
     [L("h.everywhere"), [
       [L("h.search"), [`${L("k.ctrl")}/⌘`, "K"]], [L("h.search2"), ["/"]], [L("h.help"), ["?"]],
-      [L("h.nav6"), ["1", "…", "6"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
+      [L("h.nav6"), ["1", "…", "7"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
       [L("h.release"), [",", "."]], [L("h.esc"), ["Esc"]],
     ]],
     [L("h.template"), [

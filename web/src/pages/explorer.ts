@@ -16,6 +16,7 @@ export async function explorerPage(index: ReleaseIndex, route: Route, go: (r: Ro
   document.title = `${t("rx.title")} · template-book`;
   const tpl = route.tpl && index.templates.some((x) => x.code === route.tpl) ? route.tpl : "";
   if (!tpl) state.partner = "";
+  if (route.id) state.q = route.id;  // #/<lang>/<rel>/rules/<rule code or text>
   const names = new Map(index.templates.map((x) => [x.code, x.name]));
   const listHost = h("div");
   const connHost = h("div");

@@ -2,6 +2,7 @@ import { href, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type 
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
 import { addRecent, copy, hideEmpty, isPinned, panelCollapsed, setHideEmpty, setPanelCollapsed, setTableCompact, tableCompact, toast, togglePin } from "../prefs";
+import { noteWidget, notedCells, onNotesChange } from "../notes";
 import { openRule, refCode, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
 import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
 
@@ -93,6 +94,7 @@ export class TemplateView {
   private tableHost = h("div", { class: "table-host" });
   private panelHost = h("div", { class: "panel-host" });
   private sheetExpanded = false;  // mobile bottom sheet: half or full height
+  private unsubNotes: () => void = onNotesChange(() => { if (this.el.isConnected) this.markNotes(); else this.unsubNotes(); });
   private toolbarHost = h("div");
   private tabsHost = h("div");
   /** release comparison (?vs=): loaded changes, and which release they belong to */
@@ -149,6 +151,12 @@ export class TemplateView {
     this.markChanges();
     this.renderToolbar();
     this.renderPanel();
+  }
+
+  /** Small mark on cells that are on the bookmark list. */
+  private markNotes(): void {
+    const noted = notedCells(this.t.code);
+    for (const [key, td] of this.cellEls) td.classList.toggle("noted", noted.has(key));
   }
 
   /** Markers for new / redefined / (un)blocked cells and changed labels; independent of the source colors. */
@@ -377,6 +385,7 @@ export class TemplateView {
     wrap.addEventListener("keydown", (e) => this.onGridKey(e));
     this.tableHost.replaceChildren(wrap);
     this.markSelection();
+    this.markNotes();
   }
 
   /** Arrow-key navigation: the grid has a single tab stop (roving tabindex). */
@@ -551,6 +560,9 @@ export class TemplateView {
           h("p", { class: "sub" }, colH?.label ?? "")),
         h("button", { type: "button", class: "icon-btn", title: t("t.copycoord"), "aria-label": t("h.copycell"), onclick: () => this.copyCell() }, "⧉"),
         collapse, close);
+      const k = key3(sel.row, sel.col, sel.sheet);
+      head.append(h("div", { class: "head-note" }, noteWidget("cell", `${tpl.code}|${k}`, this.index.release,
+        `{${refCode({ table: tpl.code, row: sel.row || "*", col: sel.col, sheet: sel.sheet || null })}} ${[rowH?.label, colH?.label].filter(Boolean).join(" · ")}`)));
       tabs = [["dp", t("t.tab.dp"), null], ["rules", t("t.tab.rules"), this.activeRules(cell.rules)]];
       if (this.tab === "info") this.tab = "dp";
       body = () => (this.tab === "rules" ? ruleList(rules, this.handlers()) : this.cellBody(cell, sel));

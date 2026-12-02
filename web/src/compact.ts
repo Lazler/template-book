@@ -65,5 +65,8 @@ export function decodeDpShard(d: Obj): DpShard {
   const dps: DpShard["dps"] = {};
   for (const [v, e] of Object.entries(d.dps as Record<string, { m: string | null; d: number[]; c: [number, string][]; r: string[] }>))
     dps[v] = { m: e.m, d: e.d.map((i) => P[i]), cells: e.c.map(([t, k]) => [T[t], k]), rules: e.r };
-  return { dict: d.dict as DpShard["dict"], dps };
+  // older builds stored the whole metric entry instead of its label
+  const dict = d.dict as DpShard["dict"];
+  for (const [k, v] of Object.entries(dict.metrics)) if (v && typeof v === "object") dict.metrics[k] = (v as { label: string | null }).label;
+  return { dict, dps };
 }

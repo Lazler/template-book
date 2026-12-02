@@ -142,14 +142,14 @@ input:focus-visible, select:focus-visible { outline: none; border-color: var(--f
 .brand { font-weight: 700; font-size: 15px; color: var(--text); text-decoration: none; display: inline-flex; gap: 0.4rem; align-items: center; }
 .brand .logo { width: 22px; height: 22px; border-radius: 5px; background: var(--primary); border: 1.5px solid var(--primary-border); display: grid; place-items: center; font: 700 12px var(--mono); color: var(--on-primary); }
 .mainnav { display: flex; gap: 0.15rem; }
-.mainnav a { padding: 0.35rem 0.6rem; border-radius: var(--radius); color: var(--text); text-decoration: none; font-weight: 500; }
+.mainnav a { padding: 0.35rem 0.5rem; border-radius: var(--radius); color: var(--text); text-decoration: none; font-weight: 500; }
 .mainnav a:hover { background: var(--surface-2); }
 .mainnav a.active { font-weight: 700; box-shadow: inset 0 -2px 0 var(--focus); border-radius: 0; }
 .top .spacer { flex: 1; }
 .release-sel { font-weight: 600; }
-.search-btn { min-width: 15rem; justify-content: space-between; color: var(--muted); font-weight: 500; }
+.search-btn { min-width: 10rem; justify-content: space-between; color: var(--muted); font-weight: 500; }
 .menu-btn { display: none; }
-@media (max-width: 900px) {
+@media (max-width: 1320px) {
   .top { padding: 0.5rem; gap: 0.4rem; flex-wrap: nowrap; }
   .menu-btn { display: inline-flex; order: -1; }
   .brand { font-size: 0; gap: 0; }
@@ -527,3 +527,16 @@ ul.tlist > li > button.pin { align-self: center; }
   .toolbar { gap: 0.35rem; }
   .goto-input { width: 8.5rem; }
 }
+
+/* bookmarks and notes */
+.note-widget { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0; }
+.note-widget .btn { align-self: flex-start; }
+.head-note { flex-basis: 100%; }
+.panel-head { flex-wrap: wrap; }
+textarea { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 0.4rem 0.55rem; width: 100%; resize: vertical; box-sizing: border-box; }
+textarea:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--focus-soft); }
+.template td.noted { background-image: linear-gradient(225deg, var(--primary) 0 7px, transparent 7px); }
+ul.note-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+ul.note-list li { background: var(--surface); border: 1.5px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.note-head { display: flex; flex-wrap: wrap; gap: 0.3rem 0.75rem; align-items: baseline; margin-bottom: 0.4rem; }
+.note-head .note-label { flex: 1; min-width: 12rem; }

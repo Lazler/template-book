@@ -1,6 +1,7 @@
 import { cellHref, href, loadDescriptions, loadDpShard, loadReleases, loadRuleIndex, tcode } from "../data";
 import { h } from "../dom";
 import { lang, num, t } from "../i18n";
+import { noteWidget } from "../notes";
 import type { ReleaseIndex } from "../types";
 
 type K = Parameters<typeof t>[0];
@@ -36,6 +37,7 @@ export async function datapointPage(index: ReleaseIndex, id: string): Promise<HT
     h("nav", { class: "crumbs" }, h("a", { href: href({ release: rel, page: "home" }) }, t("nav.templates")), "›", t("t.dp")),
     h("h1", {}, t("dpp.title", { v: id })),
     h("p", { class: "lead" }, t("dpp.lead")),
+    noteWidget("dp", id, rel, [dp.m ? shard.dict.metrics[dp.m] ?? dp.m : "", ...dp.d.map(([, m]) => shard.dict.members[m] ?? m)].filter(Boolean).join(" · ")),
 
     h("section", { class: "coord-section" }, h("h3", {}, t("t.metric")),
       h("ul", { class: "coord-list" }, coord(

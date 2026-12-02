@@ -524,7 +524,7 @@ def main() -> int:
         sh = shards[v % DP_SHARDS]
         sh["dps"][str(v)] = {"m": e["m"], "d": e["d"], "cells": e["cells"], "rules": sorted(e["rules"])}
         if e["m"]:
-            sh["dict"]["metrics"][e["m"]] = labels["metrics"].get(e["m"])
+            sh["dict"]["metrics"][e["m"]] = (labels["metrics"].get(e["m"]) or {}).get("label")
         for d, m in e["d"]:
             sh["dict"]["dims"][d] = labels["dims"].get(d)
             sh["dict"]["members"][m] = labels["members"].get(m)
