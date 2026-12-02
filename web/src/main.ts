@@ -100,6 +100,14 @@ function topBar(ix: ReleaseIndex): HTMLElement {
   );
 }
 
+function footer(): HTMLElement {
+  return h("footer", { class: "site-footer" },
+    h("p", {}, `© ${new Date().getFullYear()} László Miller · `, t("foot.project"), " · ",
+      h("a", { href: "https://github.com/Lazler/template-book" }, t("foot.source")), " (MIT)"),
+    h("p", {}, t("foot.data"), " ", h("a", { href: "https://www.eba.europa.eu/risk-and-data-analysis/reporting-frameworks" }, "EBA DPM 2.0"),
+      " © European Banking Authority. ", t("foot.disclaimer")));
+}
+
 function commands(): Command[] {
   const rel = index?.release ?? current;
   return [
@@ -178,7 +186,7 @@ async function onRoute(): Promise<void> {
     }
     clearTimeout(loader);
     if (seq !== routeSeq) return;
-    app.replaceChildren(topBar(ix), main);
+    app.replaceChildren(topBar(ix), main, footer());
     shellFor = ix.release;
     if (route.page !== "template") window.scrollTo(0, 0);
   } catch (e) {

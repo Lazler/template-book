@@ -124,7 +124,7 @@ export function homePage(index: ReleaseIndex, route: Route): HTMLElement {
             h("summary", {}, h("span", { class: "tcode" }, tcode(fam)), h("span", {}, familyTitle(codes.map((c) => byCode.get(c)?.name ?? ""))), h("span", { class: "hint" }, tx("home.group.n", { n: r.length }))),
             h("ul", { class: "tlist" }, r)));
         }
-        return n ? h("section", { class: "theme" }, h("div", { class: "theme-head" }, h("h3", {}, sct.name), h("span", { class: "hint" }, tx("home.group.n", { n }))), parts) : null;
+        return n ? h("section", { class: "theme" }, h("div", { class: "theme-head" }, h("h3", {}, sct.name.replace(/_/g, " ")), h("span", { class: "hint" }, tx("home.group.n", { n }))), parts) : null;
       }).filter((b): b is HTMLElement => !!b);
       if (!blocks.length) continue;
       const fwName = index.modules.find((m) => m.framework === fw)?.framework_name ?? fw;
@@ -151,6 +151,11 @@ export function homePage(index: ReleaseIndex, route: Route): HTMLElement {
       h("p", {}, ...tx("tip.text").split(/(\{k\}|\{q\})/).map((part) => part === "{k}" ? h("kbd", {}, `${tx("k.ctrl")} K`) : part === "{q}" ? h("kbd", {}, "?") : part)),
       h("button", { type: "button", class: "btn small", onclick: (e: Event) => { setTipSeen(); (e.currentTarget as HTMLElement).closest(".first-tip")?.remove(); } }, tx("tip.ok"))),
     quick,
+    index.frameworks.length > 3 ? h("nav", { class: "fw-chips", "aria-label": tx("framework") },
+      [h("a", { href: href({ release: rel, page: "home" }), class: fwFilter ? "" : "on", "aria-current": fwFilter ? null : "page" }, tx("home.allfw")),
+        ...index.frameworks.map((f) => h("a", { href: href({ release: rel, page: "home", fw: f }), class: f === fwFilter ? "on" : "", "aria-current": f === fwFilter ? "page" : null,
+          title: index.modules.find((m) => m.framework === f)?.framework_name ?? f },
+          f, h("span", { class: "n" }, String(index.templates.filter((x) => x.frameworks.includes(f)).length))))]) : null,
     h("div", { class: "filters" },
       h("input", { type: "search", placeholder: tx("home.filter"), value: query, "aria-label": tx("home.filter.label"),
         oninput: (e: Event) => { query = (e.target as HTMLInputElement).value; render(); } }),

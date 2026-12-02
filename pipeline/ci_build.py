@@ -71,6 +71,8 @@ def main() -> int:
             continue
         # one DPM 2.0 database contains several releases (versioned rows); build each one listed
         builds = rel["builds"] if "builds" in rel else releases_in(parquet, rel.get("builds_from")) if "builds_from" in rel else [rel["code"]]
+        if cfg.get("keep_latest"):
+            builds = builds[-cfg["keep_latest"]:]   # GitHub Pages allows 1 GB per site
         print(f"[{rel['code']}] building releases {', '.join(builds)}", flush=True)
         # the newest releases get every framework, older ones only the frameworks listed (keeps the site < 1 GB)
         latest_all = set(builds[-cfg.get("all_frameworks_latest", 0):]) if cfg.get("all_frameworks_latest") else set()

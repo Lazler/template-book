@@ -26,7 +26,15 @@ export function countChips(c: ChangeCounts): HTMLElement[] {
 export async function changesPage(index: ReleaseIndex, route: Route, info: ReleaseInfo | undefined, go: (r: Route) => void): Promise<HTMLElement> {
   const rel = index.release;
   const options = info?.compare ?? [];
-  const from = route.vs && options.includes(route.vs) ? route.vs : options[options.length - 1];
+  let from = route.vs && options.includes(route.vs) ? route.vs : options[options.length - 1];
+  // default: the newest older release that actually differs (patch releases are often identical)
+  if (!route.vs) {
+    for (const o of [...options].reverse()) {
+      const c = await loadChanges(rel, o).catch(() => null);
+      const tt = c?.totals;
+      if (tt && (tt.templates_added ?? 0) + (tt.templates_removed ?? 0) + (tt.templates_changed ?? 0) > 0) { from = o; break; }
+    }
+  }
   document.title = `${t("nav.changes")} · template-book`;
   if (!from) return h("main", { class: "page" }, h("h1", {}, t("nav.changes")), h("p", { class: "notice info" }, t("ch.none", { r: rel })));
   const ch = await loadChanges(rel, from);

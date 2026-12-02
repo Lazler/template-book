@@ -4,6 +4,7 @@
     "COREP"
   ],
   "all_frameworks_latest": 2,
+  "keep_latest": 10,
   "releases": [
     {
       "code": "4.3",

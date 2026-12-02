@@ -164,10 +164,11 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
 * **`parquet-release.yml`** (wenn sich `config/dpm.json` ändert, und von Hand): hängt den Parquet-Export als
   `dpm-<version>-parquet.zip` samt `dpm_sql.py` an ein GitHub Release `dpm-<version>`; Anleitung: [PARQUET.md](PARQUET.md).
 * `config/dpm.json`: eine Datenbank-URL; `builds_from` baut alle darin enthaltenen Releases ab diesem Code,
-  `frameworks` gilt für alle Releases, `all_frameworks_latest` baut für die neuesten N Releases alle Rahmenwerke.
+  `frameworks` gilt für alle Releases, `all_frameworks_latest` baut für die neuesten N Releases alle Rahmenwerke,
+  `keep_latest` begrenzt auf die neuesten N Releases.
 * Die `.accdb` kommt nie ins Repo.
 * Größe: GitHub Pages erlaubt 1 GB pro Site. FINREP+COREP kosten ca. 55 MB je Release, alle 21 Rahmenwerke ca. 90 MB;
-  deshalb alle Rahmenwerke nur für die neuesten Releases.
+  deshalb alle Rahmenwerke nur für die neuesten Releases. Stand 4.3: 9 Releases, 615 MB.
 
 ## Erkenntnisse zum DPM-2.0-Schema (Release 4.2)
 
