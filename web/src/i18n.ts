@@ -149,6 +149,12 @@ const de = {
   "home.view": "Ansicht", "home.view.themes": "Nach Themen", "home.view.list": "Liste", "home.recent": "Zuletzt geöffnet", "home.pinned": "Angeheftet",
   "home.others": "Weitere Bögen", "home.group.n": "{n} Bögen", "t.pin": "Anheften", "t.unpin2": "Angeheftet", "t.pin.tip": "Bogen auf der Startseite anheften (s)",
   "h.pinTpl": "Bogen anheften / lösen", "home.clearRecent": "leeren",
+  "h.goto": "Zelle anspringen (z. B. r0150 c0060)", "h.compact": "Kompakte Ansicht", "h.hideEmpty": "Leere Zeilen/Spalten ausblenden",
+  "t.goto": "Gehe zu Zelle", "t.goto.ph": "Gehe zu r… c…", "t.goto.none": "Keine Zelle zu „{q}“ in diesem Blatt",
+  "t.compact": "Kompakt", "t.compact.tip": "Flachere Spaltenköpfe und schmalere Zellen für breite Bögen",
+  "t.hideEmpty": "Leere ausblenden", "t.hideEmpty.tip": "Zeilen und Spalten ohne meldbare Zelle ausblenden (gesperrt oder nicht vorhanden)",
+  "t.src.legend": "Herkunft:", "t.sheet.grow": "Panel vergrößern/verkleinern", "nav.menu": "Menü",
+  "tip.text": "Tipp: {k} öffnet die Suche – auch nach Fachbegriffen wie „non-performing loans households“. {q} zeigt alle Tastaturkürzel.", "tip.ok": "Verstanden",
 
 };
 
@@ -272,6 +278,12 @@ const en: Record<Key, string> = {
   "home.view": "View", "home.view.themes": "By topic", "home.view.list": "List", "home.recent": "Recently opened", "home.pinned": "Pinned",
   "home.others": "Other templates", "home.group.n": "{n} templates", "t.pin": "Pin", "t.unpin2": "Pinned", "t.pin.tip": "Pin template to the home page (s)",
   "h.pinTpl": "Pin / unpin template", "home.clearRecent": "clear",
+  "h.goto": "Jump to a cell (e.g. r0150 c0060)", "h.compact": "Compact view", "h.hideEmpty": "Hide empty rows/columns",
+  "t.goto": "Go to cell", "t.goto.ph": "Go to r… c…", "t.goto.none": "No cell for “{q}” on this sheet",
+  "t.compact": "Compact", "t.compact.tip": "Flatter column headers and narrower cells for wide templates",
+  "t.hideEmpty": "Hide empty", "t.hideEmpty.tip": "Hide rows and columns without a reportable cell (blocked or missing)",
+  "t.src.legend": "Source:", "t.sheet.grow": "Enlarge/shrink panel", "nav.menu": "Menu",
+  "tip.text": "Tip: {k} opens search – also for business terms such as “non-performing loans households”. {q} shows all keyboard shortcuts.", "tip.ok": "Got it",
 
 };
 

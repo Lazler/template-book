@@ -80,3 +80,13 @@ export function togglePin(code: string): boolean {
 export type HomeView = "themes" | "list";
 export const homeView = (): HomeView => (read("tb-home") === "list" ? "list" : "themes");
 export const setHomeView = (v: HomeView) => write("tb-home", v);
+
+/** Template view options: flatter headers, hide rows/columns without reportable cells. */
+export function tableCompact(): boolean { return read("tb-compact") === "1"; }
+export function setTableCompact(v: boolean): void { write("tb-compact", v ? "1" : "0"); }
+export function hideEmpty(): boolean { return read("tb-hide-empty") === "1"; }
+export function setHideEmpty(v: boolean): void { write("tb-hide-empty", v ? "1" : "0"); }
+
+/** First-visit hint about keyboard shortcuts and search. */
+export function tipSeen(): boolean { return read("tb-tip") === "1"; }
+export function setTipSeen(): void { write("tb-tip", "1"); }

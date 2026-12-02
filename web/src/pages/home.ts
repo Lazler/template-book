@@ -1,7 +1,7 @@
 import { href, tcode, type Route } from "../data";
 import { h } from "../dom";
 import { num, t as tx } from "../i18n";
-import { clearRecent, homeView, pinnedTemplates, recentTemplates, setHomeView, togglePin, type HomeView } from "../prefs";
+import { clearRecent, homeView, setTipSeen, tipSeen, pinnedTemplates, recentTemplates, setHomeView, togglePin, type HomeView } from "../prefs";
 import type { ReleaseIndex, TemplateEntry } from "../types";
 
 const openName = (o: string) => tx(o === "rows" ? "open.rows" : o === "cols" ? "open.cols" : "open.sheets");
@@ -147,6 +147,9 @@ export function homePage(index: ReleaseIndex, route: Route): HTMLElement {
     h("h1", {}, tx("home.title", { f: index.frameworks.join(tx("and")) })),
     h("p", { class: "lead" }, tx("home.lead", { r: index.release, t: num(index.templates.length), d: num(index.dimensions), m: num(index.metrics) }),
       tx("home.new"), h("a", { href: href({ release: rel, page: "model" }) }, tx("home.newlink")), "."),
+    tipSeen() ? null : h("div", { class: "notice info first-tip", role: "note" },
+      h("p", {}, ...tx("tip.text").split(/(\{k\}|\{q\})/).map((part) => part === "{k}" ? h("kbd", {}, `${tx("k.ctrl")} K`) : part === "{q}" ? h("kbd", {}, "?") : part)),
+      h("button", { type: "button", class: "btn small", onclick: (e: Event) => { setTipSeen(); (e.currentTarget as HTMLElement).closest(".first-tip")?.remove(); } }, tx("tip.ok"))),
     quick,
     h("div", { class: "filters" },
       h("input", { type: "search", placeholder: tx("home.filter"), value: query, "aria-label": tx("home.filter.label"),

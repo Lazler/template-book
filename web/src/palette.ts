@@ -155,7 +155,7 @@ function shortcuts(): [string, [string, string[]][]][] {
     ]],
     [L("h.template"), [
       [L("h.grid"), ["g"]], [L("h.move"), ["←", "↑", "→", "↓"]], [L("h.page"), [L("k.pgup"), L("k.pgdn")]], [L("h.homeend"), [L("k.home"), L("k.end")]],
-      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.vs"), ["v"]], [L("h.pinTpl"), ["s"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
+      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.vs"), ["v"]], [L("h.pinTpl"), ["s"]], [L("h.goto"), ["f"]], [L("h.compact"), ["x"]], [L("h.hideEmpty"), ["e"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
     ]],
     [L("h.rules"), [[L("h.next"), ["j", "k"]], [L("h.toggle"), ["o"]], [L("h.pin"), ["m"]]]],
   ];

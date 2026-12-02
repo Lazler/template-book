@@ -89,6 +89,8 @@ function topBar(ix: ReleaseIndex): HTMLElement {
       onchange: (e: Event) => go({ ...route, release: (e.target as HTMLSelectElement).value }) },
       releases.map((r) => h("option", { value: r.code, selected: r.code === ix.release }, releaseLabel(r)))),
     info && info.status !== "released" ? h("span", { class: "badge warning", title: t("status.validation.tip") }, statusName(info.status)) : null,
+    h("button", { type: "button", class: "icon-btn menu-btn", "aria-label": t("nav.menu"), "aria-expanded": "false",
+      onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; const open = b.closest(".top")!.classList.toggle("nav-open"); b.setAttribute("aria-expanded", String(open)); } }, "☰"),
     h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4"), nav("rules", t("nav.rules"), "5"), nav("changes", t("nav.changes"), "6")),
     h("span", { class: "spacer" }),
     h("button", { type: "button", class: "btn search-btn", onclick: () => palette(), "aria-label": t("search.open") },
@@ -215,6 +217,9 @@ document.addEventListener("keydown", (e) => {
       case "p": view.togglePanel(); return true;
       case "v": view.toggleCompare(); return true;
       case "s": view.togglePinned(); return true;
+      case "f": view.focusGoto(); return true;
+      case "x": view.toggleCompact(); return true;
+      case "e": view.toggleHideEmpty(); return true;
       case "d": view.setTab(view.selected || route.hdr ? "dp" : "info"); return true;
       case "r": view.setTab("rules"); return true;
       case "j": return view.ruleKey("next");
