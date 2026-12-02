@@ -142,7 +142,7 @@ const de = {
   "hi.tree": "Hierarchie", "hi.subset": "Teilmenge", "hi.items": "{n} Member", "hi.hint": "„= Summe“: der Posten entspricht der Summe seiner Unterposten (Grundlage der Hierarchie-Regeln). „+“/„−“: Vorzeichen, mit dem ein Unterposten in die Summe eingeht.",
   "hi.sum": "= Summe", "hi.ge": "≥ Summe", "hi.le": "≤ Summe", "hi.none": "Für diese Domäne sind keine Hierarchien hinterlegt.", "hi.show": "{n} Hierarchien und Teilmengen anzeigen",
 
-  "g.cellhits": "Zellen", "pal.allcells": "Alle {n} passenden Zellen anzeigen",
+  "g.cellhits": "Zellen", "g.defs": "In Definitionen", "g.ruletext": "In Regeltexten", "pal.allcells": "Alle {n} passenden Zellen anzeigen",
   "sr.title": "Zellen zu „{q}“", "sr.lead": "Zellen, in deren Bedeutung alle Suchwörter vorkommen – in Metrik, Membern, Zeilen- oder Spaltenbeschriftung. Ein Wort pro Begriff genügt, z. B. „non-performing households loans“.",
   "sr.placeholder": "Fachbegriffe, z. B. non-performing households loans", "sr.count": "{n} Zellen in {t} Bögen", "sr.capped": "Die ersten {n} Treffer werden angezeigt.",
   "sr.none": "Keine Zelle enthält alle Suchwörter. Versuche weniger oder allgemeinere Begriffe.",
@@ -271,7 +271,7 @@ const en: Record<Key, string> = {
   "hi.tree": "Hierarchy", "hi.subset": "Subset", "hi.items": "{n} members", "hi.hint": "“= sum”: the item equals the sum of its sub-items (the basis of hierarchy rules). “+”/“−”: sign with which a sub-item enters the sum.",
   "hi.sum": "= sum", "hi.ge": "≥ sum", "hi.le": "≤ sum", "hi.none": "No hierarchies are defined for this domain.", "hi.show": "Show {n} hierarchies and subsets",
 
-  "g.cellhits": "Cells", "pal.allcells": "Show all {n} matching cells",
+  "g.cellhits": "Cells", "g.defs": "In definitions", "g.ruletext": "In rule texts", "pal.allcells": "Show all {n} matching cells",
   "sr.title": "Cells for “{q}”", "sr.lead": "Cells whose meaning contains every search word – in the metric, the members, or the row or column label. One word per concept is enough, e.g. “non-performing households loans”.",
   "sr.placeholder": "Business terms, e.g. non-performing households loans", "sr.count": "{n} cells in {t} templates", "sr.capped": "Showing the first {n} matches.",
   "sr.none": "No cell contains all search words. Try fewer or more general terms.",

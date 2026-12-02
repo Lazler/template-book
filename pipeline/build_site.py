@@ -467,6 +467,7 @@ def main() -> int:
                     "modules": sorted({sc["module"] for sc in r["scopes"]}),
                     "tables": rule_tables(r),
                     "plain": {lang: plain_text(r["text"][lang], lang) for lang in r["text"]},
+                    **({"desc": r["description"]} if r.get("description") else {}),
                 }
         for kind in ("dims", "members", "metrics"):
             labels[kind].update(t["dict"][kind])

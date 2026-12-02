@@ -1,17 +1,17 @@
 // Command palette (Ctrl/⌘ K or /): one search over templates, row and column labels, dimensions,
 // members, metrics and rule codes; a typed cell coordinate opens the cell directly.
-import { getJSON, tcode, type Route } from "./data";
+import { getJSON, loadDescriptions, loadRuleIndex, tcode, type Route } from "./data";
 import { loadCellIndex, searchCells, type CellHit } from "./cellsearch";
 import { h } from "./dom";
-import { t } from "./i18n";
-import type { DimIndexEntry, MetricIndexEntry, ReleaseIndex } from "./types";
+import { lang, t } from "./i18n";
+import type { Descriptions, DimIndexEntry, MetricIndexEntry, ReleaseIndex, RuleIndexEntry } from "./types";
 
 interface SearchIndex { h: [string, "r" | "c" | "s", string, string][]; m: [string, string | null, string][]; r: [string, string[]][] }
 interface Result { group: Group; main: string; side?: string; route?: Route; run?: () => void }
 export interface Command { label: string; keys?: string; run: () => void }
 
-type Group = "cell" | "templates" | "cellhits" | "headers" | "dims" | "members" | "metrics" | "rules" | "dps" | "commands";
-const GROUPS: Group[] = ["cell", "dps", "templates", "cellhits", "headers", "dims", "members", "metrics", "rules", "commands"];
+type Group = "cell" | "templates" | "cellhits" | "headers" | "dims" | "members" | "metrics" | "rules" | "dps" | "defs" | "ruletext" | "commands";
+const GROUPS: Group[] = ["cell", "dps", "templates", "cellhits", "headers", "dims", "members", "metrics", "rules", "defs", "ruletext", "commands"];
 const groupName = (g: Group) => t(`g.${g}` as Parameters<typeof t>[0]);
 const LIMIT = 8;
 
@@ -26,6 +26,14 @@ function parseCoordinate(q: string, index: ReleaseIndex): Route | null {
   if (!t || (!m[3] && !m[4])) return null;
   const pad = (v?: string) => (v && v !== "*" ? v.padStart(v.length <= 3 ? 4 : v.length, "0") : v === "*" ? "" : undefined);
   return { release: index.release, page: "template", id: t.code, row: pad(m[3]), col: pad(m[4]), sheet: pad(m[5]) };
+}
+
+/** Part of a long text around the first search term. */
+function snippet(text: string, terms: string[], width = 110): string {
+  const i = Math.max(0, ...terms.map((t) => text.toLowerCase().indexOf(t)).filter((x) => x >= 0).slice(0, 1));
+  const start = Math.max(0, i - 30);
+  const out = text.slice(start, start + width).replace(/\s+/g, " ");
+  return (start ? "…" : "") + out + (start + width < text.length ? "…" : "");
 }
 
 function highlight(text: string, terms: string[]): (Node | string)[] {
@@ -59,6 +67,7 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
 
   let data: { s: SearchIndex; dims: DimIndexEntry[]; mets: MetricIndexEntry[] } | null = null;
   let cells: CellHit[] | null = null;
+  let full: { desc: Descriptions; rules: RuleIndexEntry[]; memberDim: Map<string, [string | null, string]> } | null = null;
   let results: Result[] = [];
   let active = 0;
   const close = () => { overlay.remove(); restore?.focus?.(); };
@@ -108,6 +117,24 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
           group: "rules", main: code, side: t("pal.in", { t: tcode(tb) }), route: { release: rel, page: "template", id: tb, rule: code } as Route }))));
       }
     }
+    // full text: EBA definitions and rule texts (words of 3+ letters, only when nothing more specific matched)
+    if (full && terms.some((x) => x.length >= 3) && !coord && !dpm) {
+      const words = terms.filter((x) => x.length >= 2);
+      const has = (txt: string | null | undefined) => !!txt && words.every((w) => txt.toLowerCase().includes(w));
+      const defs: Result[] = [];
+      const dimLabel = new Map(data?.dims.map((d) => [d.code, d.label]) ?? []);
+      const metLabel = new Map(data?.mets.map((m) => [m.code, m.label]) ?? []);
+      for (const [code, d] of Object.entries(full.desc.metrics)) if (has(d)) defs.push({ group: "defs", main: snippet(d, words), side: `${metLabel.get(code) ?? code} · ${t("g.metrics")}`, route: { release: rel, page: "metric", id: code } });
+      for (const [code, d] of Object.entries(full.desc.dims)) if (has(d)) defs.push({ group: "defs", main: snippet(d, words), side: `${dimLabel.get(code) ?? code} · ${t("g.dims")}`, route: { release: rel, page: "dim", id: code } });
+      for (const [code, d] of Object.entries(full.desc.members)) {
+        const md = full.memberDim.get(code);
+        if (md && has(d)) defs.push({ group: "defs", main: snippet(d, words), side: `${md[0] ?? code} · ${t("g.members")}`, route: { release: rel, page: "dim", id: md[1] } });
+      }
+      push("defs", defs);
+      push("ruletext", full.rules.filter((r) => has(r.plain[lang()] ?? r.plain.de) || has(r.desc)).map((r) => ({
+        group: "ruletext", main: snippet(has(r.desc) ? r.desc! : r.plain[lang()] ?? r.plain.de, words), side: r.code,
+        route: r.tables[0] ? { release: rel, page: "template", id: r.tables[0], rule: r.code } as Route : { release: rel, page: "rules" } as Route })));
+    }
     push("commands", commands.filter((c) => !terms.length || hit(c.label)).map((c) => ({ group: "commands", main: c.label, side: c.keys, run: c.run })));
     active = Math.min(active, Math.max(0, results.length - 1));
     status.textContent = data || !terms.length ? t("pal.hits", { n: results.length }) : t("pal.loading");
@@ -135,6 +162,10 @@ export async function openPalette(index: ReleaseIndex, go: (r: Route) => void, c
     const [s, dims, mets] = await Promise.all([
       getJSON<SearchIndex>(`${rel}/search.json`), getJSON<DimIndexEntry[]>(`${rel}/dictionary/dimensions.json`), getJSON<MetricIndexEntry[]>(`${rel}/dictionary/metrics.json`)]);
     data = { s, dims, mets };
+    Promise.all([loadDescriptions(rel), loadRuleIndex(rel)]).then(([desc, rules]) => {
+      full = { desc, rules, memberDim: new Map(s.m.map(([code, label, dim]) => [code, [label, dim]])) };
+      if (document.body.contains(overlay)) render();
+    }).catch(() => { /* optional */ });
     loadCellIndex(rel).then((c) => { cells = c; if (document.body.contains(overlay)) render(); }).catch(() => { /* optional */ });
     if (document.body.contains(overlay)) render();
   } catch {
