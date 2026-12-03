@@ -181,12 +181,12 @@ function shortcuts(): [string, [string, string[]][]][] {
   return [
     [L("h.everywhere"), [
       [L("h.search"), [`${L("k.ctrl")}/⌘`, "K"]], [L("h.search2"), ["/"]], [L("h.help"), ["?"]],
-      [L("h.nav6"), ["1", "…", "7"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
+      [L("h.nav6"), ["1", "…", "8"]], [L("h.theme"), ["⇧", "D"]], [L("h.lang"), ["⇧", "L"]],
       [L("h.release"), [",", "."]], [L("h.esc"), ["Esc"]],
     ]],
     [L("h.template"), [
       [L("h.grid"), ["g"]], [L("h.move"), ["←", "↑", "→", "↓"]], [L("h.page"), [L("k.pgup"), L("k.pgdn")]], [L("h.homeend"), [L("k.home"), L("k.end")]],
-      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.vs"), ["v"]], [L("h.pinTpl"), ["s"]], [L("h.goto"), ["f"]], [L("h.compact"), ["x"]], [L("h.hideEmpty"), ["e"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
+      [L("h.sheet"), ["[", "]"]], [L("h.panel"), ["p"]], [L("h.vs"), ["v"]], [L("h.pinTpl"), ["s"]], [L("h.goto"), ["f"]], [L("h.compact"), ["x"]], [L("h.hideEmpty"), ["e"]], [L("h.band"), ["⇧", "R", "/", "C"]], [L("h.desk"), ["w"]], [L("h.tabs"), ["d", "r"]], [L("h.copycell"), ["c"]], [L("h.copylink"), ["l"]],
     ]],
     [L("h.rules"), [[L("h.next"), ["j", "k"]], [L("h.toggle"), ["o"]], [L("h.pin"), ["m"]]]],
   ];

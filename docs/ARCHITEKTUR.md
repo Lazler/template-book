@@ -116,6 +116,13 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   -beschreibungen (`rules.json`, Feld `desc`), z. B. „forbearance“.
 * **Breite Bögen**: „Gehe zu“-Feld (`f`, z. B. „r0150 c0060“), kompakte Ansicht mit flacheren Spaltenköpfen (`x`),
   Zeilen/Spalten ohne meldbare Zelle ausblenden (`e`). Beides wird im Browser gemerkt.
+* **Zeilen und Spalten markieren**: Klick auf eine Zeilen- oder Spaltennummer (oder `⇧R`/`⇧C` für die gewählte Zelle)
+  tönt die ganze Zeile bzw. Spalte ein; mehrere gleichzeitig, `Esc` hebt auf.
+* **Arbeitsfläche** (`#/de/4.3/desk`, Taste `8`, im Bogen `w` bzw. „⧉ Arbeitsfläche“): mehrere Bögen als Fenster, die
+  sich an der Titelleiste verschieben, an der Ecke vergrößern, per Doppelklick maximieren und „Nebeneinander“ anordnen
+  lassen. Jedes Fenster ist eine eingebettete `TemplateView` (eigene Navigation statt URL, Panel zunächst zu); Verweise in
+  Regeln auf andere Bögen öffnen ein weiteres Fenster, Tastenkürzel wirken auf das aktive Fenster. Die Anordnung
+  speichert der Browser (`localStorage`). Auf dem Handy stehen die Fenster untereinander.
 * **Excel-Export** (Knopf „Excel“ im Bogen): annotierte `.xlsx` mit Layout (Datenpunkt, Metrik und Dimensionen je Zelle,
   ein Arbeitsblatt je Blatt des Bogens), Liste der Datenpunkte und Regeln. Erzeugt im Browser mit einem eigenen kleinen
   XLSX-Schreiber (`web/src/xlsx.ts`, Zip ohne Kompression), keine Bibliothek.
@@ -124,9 +131,9 @@ Statische Single-Page-App mit Vite + TypeScript, bewusst ohne Framework.
   (gleiche Einträge werden zusammengeführt, die neuere Notiz gilt). Gemerkte Zellen haben eine Ecke im Bogen.
 * **Handy**: einzeilige Kopfzeile mit Menü (☰, unter 1320 px Breite), Panel als Bottom-Sheet auf halber Höhe,
   per Griff vergrößerbar.
-* **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–7, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
+* **Tastaturkürzel**: Übersicht mit `?` (Navigation 1–8, Release `,`/`.`, Design `⇧D`, im Bogen `g`, Pfeile, `p`, `d`/`r`,
   `j`/`k`/`o`/`m` für Regeln, `c`/`l` kopieren, `[`/`]` Blätter, `v` Vergleich, `s` anheften, `f` Gehe zu, `x` kompakt,
-  `e` leere ausblenden).
+  `e` leere ausblenden, `⇧R`/`⇧C` Zeile/Spalte markieren, `w` auf die Arbeitsfläche).
 * **Design**: eigene Tokens in `style.css` (warmer Papierton, feste Rahmen, IBM Plex selbst gehostet); Hell, Dunkel oder
   System, umschaltbar im Einstellungsmenü und gespeichert. Farbrollen: Terrakotta = Aktion, Logo, Auswahl, Fokus; Petrol =
   Links und Bogencodes; Blau/Grün/Violett = ausschließlich Herkunft aus Zeile/Spalte/Blatt (gleich in Tabelle und Panel);

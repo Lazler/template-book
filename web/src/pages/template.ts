@@ -1,8 +1,9 @@
-import { href, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type Route } from "../data";
+import { href, parseRoute, loadDescriptions, loadTemplate, loadTemplateChanges, tcode, type Route } from "../data";
 import { h } from "../dom";
 import { num, periodKey, t } from "../i18n";
 import { addRecent, copy, hideEmpty, isPinned, panelCollapsed, setHideEmpty, setPanelCollapsed, setTableCompact, tableCompact, toast, togglePin } from "../prefs";
 import { noteWidget, notedCells, onNotesChange } from "../notes";
+import { addToDesk } from "./desk";
 import { downloadXlsx, type XCell, type XSheet } from "../xlsx";
 import { openRule, refCode, rulePlain, ruleKind, resetRuleListPaging, ruleCells, ruleList, ruleListKey, type RuleHandlers } from "../rules";
 import type { CellInfo, Descriptions, Header, Pair, RefSeg, ReleaseIndex, Rule, Source, Template, TemplateChanges } from "../types";
@@ -94,6 +95,8 @@ export class TemplateView {
   private marked: { sel: string | null; hl: Set<string>; focus: string | null } = { sel: null, hl: new Set(), focus: null };
   private tableHost = h("div", { class: "table-host" });
   private panelHost = h("div", { class: "panel-host" });
+  /** marked rows and columns ("r0150", "c0060"), shown as tinted bands across the table */
+  private bands = new Set<string>();
   private sheetExpanded = false;  // mobile bottom sheet: half or full height
   private unsubNotes: () => void = onNotesChange(() => { if (this.el.isConnected) this.markNotes(); else this.unsubNotes(); });
   private toolbarHost = h("div");
@@ -103,20 +106,35 @@ export class TemplateView {
   private changesFor: string | null = null;
 
   private constructor(readonly index: ReleaseIndex, readonly t: Template, readonly desc: Descriptions, route: Route,
-    private go: (r: Route, replace?: boolean) => void, readonly compare: string[]) {
+    private go: (r: Route, replace?: boolean) => void, readonly compare: string[], readonly embedded = false) {
     this.route = route;
-    this.el = h("main", { class: `workspace${panelCollapsed() ? " panel-collapsed" : ""}` },
-      h("section", { class: "sheet" }, this.head(), this.toolbarHost, this.tabsHost, this.t.flags.IsAbstract ? null : this.tableHost),
+    // embedded: inside a window on the desk – navigation stays in the window, no page title, panel starts closed
+    this.el = h(embedded ? "div" : "main", { class: `workspace${embedded ? " embedded" : ""}${(embedded || panelCollapsed()) ? " panel-collapsed" : ""}` },
+      h("section", { class: "sheet" }, embedded ? this.notices() : this.head(), this.toolbarHost, this.tabsHost, this.t.flags.IsAbstract ? null : this.tableHost),
       this.panelHost);
     this.paintPin();
+    if (embedded) {
+      // links inside the window (cells, headers, sheets, rule references) are handled by the window
+      this.el.addEventListener("click", (e) => {
+        const a = (e.target as HTMLElement).closest("a");
+        const target = a?.getAttribute("href");
+        if (!a || !target?.startsWith("#/") || e.ctrlKey || e.metaKey || e.shiftKey || a.target) return;
+        e.preventDefault();
+        const { lang: _l, ...r } = parseRoute(target);
+        this.go(r);
+      });
+    }
     this.update(route);
   }
 
-  static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void, compare: string[] = []): Promise<TemplateView> {
+  static async create(route: Route, index: ReleaseIndex, go: (r: Route, replace?: boolean) => void, compare: string[] = [], embedded = false): Promise<TemplateView> {
     const [tpl, desc] = await Promise.all([loadTemplate(index.release, route.id!), loadDescriptions(index.release)]);
     addRecent(tpl.code);
-    return new TemplateView(index, tpl, desc, route, go, compare);
+    return new TemplateView(index, tpl, desc, route, go, compare, embedded);
   }
+
+  /** Current route of this view (cell, sheet, rule), e.g. to remember a window's state. */
+  get state(): Route { return this.route; }
 
   private pinButton = h("button", { type: "button", class: "pin", onclick: () => this.togglePinned() });
   private paintPin(): void {
@@ -154,6 +172,47 @@ export class TemplateView {
     this.renderPanel();
   }
 
+  /** Mark or unmark a whole row ("r0150") or column ("c0060"). */
+  toggleBand(id: string): void {
+    if (this.bands.has(id)) this.bands.delete(id); else this.bands.add(id);
+    this.markBands();
+    this.renderToolbar();
+  }
+
+  /** Keys ⇧R / ⇧C: mark the row or column of the selected cell. */
+  bandOfSelection(axis: "r" | "c"): boolean {
+    const sel = this.selected;
+    if (!sel || (axis === "r" && !sel.row)) return false;
+    this.toggleBand(axis + (axis === "r" ? sel.row : sel.col));
+    return true;
+  }
+
+  clearBands(): boolean {
+    if (!this.bands.size) return false;
+    this.bands.clear();
+    this.markBands();
+    this.renderToolbar();
+    return true;
+  }
+
+  private markBands(): void {
+    const b = this.bands;
+    for (const [key, td] of this.cellEls) {
+      const [r, c] = key.split("|");
+      td.classList.toggle("band", b.has("r" + r) || b.has("c" + c));
+    }
+    this.tableHost.querySelectorAll<HTMLElement>("tr[data-row]").forEach((tr) => {
+      const on = b.has("r" + tr.dataset.row);
+      tr.classList.toggle("band-row", on);
+      tr.querySelector(".band-btn")?.setAttribute("aria-pressed", String(on));
+    });
+    this.tableHost.querySelectorAll<HTMLElement>("th[data-colcode]").forEach((th) => {
+      const on = b.has("c" + th.dataset.colcode);
+      th.classList.toggle("band-col", on);
+      th.querySelector(".band-btn")?.setAttribute("aria-pressed", String(on));
+    });
+  }
+
   /** Small mark on cells that are on the bookmark list. */
   private markNotes(): void {
     const noted = notedCells(this.t.code);
@@ -180,7 +239,7 @@ export class TemplateView {
   update(route: Route): void {
     const prevCell = this.selected ? key3(this.selected.row, this.selected.col, this.selected.sheet) : null;
     this.route = route;
-    document.title = `${tcode(this.t.code)} · template-book`;
+    if (!this.embedded) document.title = `${tcode(this.t.code)} · template-book`;
     if (!this.t.flags.IsAbstract && this.sheet() !== this.sheetShown) this.renderTable();
     this.tabsHost.replaceChildren(this.tabs() ?? "");
     const cellKey = this.selected ? key3(this.selected.row, this.selected.col, this.selected.sheet) : null;
@@ -206,6 +265,20 @@ export class TemplateView {
   }
 
   // ------------------------------------------------------------ head, toolbar, tabs
+
+  /** Hints for open rows / sheets (also shown in windows, which have no page head). */
+  private notices(): HTMLElement {
+    const tpl = this.t;
+    const keyCols = tpl.axes.X.filter((x) => x.key);
+    const keySheets = tpl.axes.Z.filter((z) => z.key);
+    return h("div", { class: "notices" },
+      tpl.flags.IsAbstract ? h("div", { class: "notice info" }, h("p", {}, t("t.abstract")),
+        h("ul", {}, tpl.children.map((c) => h("li", {}, h("a", { href: href({ release: this.index.release, page: "template", id: c.code }),
+          onclick: (e: Event) => { e.preventDefault(); this.go({ release: this.index.release, page: "template", id: c.code }); } }, tcode(c.code)), " – ", c.name)))) : null,
+      keyCols.length && tpl.flags.HasOpenRows ? h("p", { class: "notice info" }, t("t.openrows1"),
+        keyCols.map((k, i) => [i ? t("and") : "", `“${k.label}” (c${k.code})`]), t("t.openrows2")) : null,
+      keySheets.length ? h("p", { class: "notice info" }, t("t.opensheets1"), keySheets.map((k, i) => [i ? t("and") : "", `“${k.label}”`]), t("t.opensheets2")) : null);
+  }
 
   private head(): HTMLElement {
     const { index } = this;
@@ -248,13 +321,17 @@ export class TemplateView {
         h("button", { type: "button", class: `btn small${tableCompact() ? " on" : ""}`, "aria-pressed": String(tableCompact()), title: `${t("t.compact.tip")} (x)`, onclick: () => this.toggleCompact() }, t("t.compact"), h("kbd", {}, "x")),
         h("button", { type: "button", class: `btn small${hideEmpty() ? " on" : ""}`, "aria-pressed": String(hideEmpty()), title: `${t("t.hideEmpty.tip")} (e)`, onclick: () => this.toggleHideEmpty() }, t("t.hideEmpty"), h("kbd", {}, "e")),
         h("button", { type: "button", class: "btn small", title: t("t.xlsx.tip"), onclick: () => this.exportXlsx() }, "⤓ ", t("t.xlsx")),
+        this.embedded ? null : h("button", { type: "button", class: "btn small", title: `${t("t.desk.tip")} (w)`,
+          onclick: () => { addToDesk(this.t.code, { row: this.route.row, col: this.route.col, sheet: this.route.sheet }); this.go({ release: this.index.release, page: "desk" }); } }, "⧉ ", t("t.desk")),
+        this.bands.size ? h("span", { class: "band-chip" }, t("t.band.n", { n: this.bands.size }),
+          h("button", { type: "button", class: "ghost", onclick: () => this.clearBands(), title: "Esc" }, t("t.band.clear"))) : null,
         h("span", { style: "flex:1" }),
         this.compare.length ? h("label", { class: "check" }, t("t.vs.label"), " ",
           h("select", { "aria-label": t("t.vs.label"), title: `${t("t.vs.label")} (v)`,
             onchange: (e: Event) => this.go(this.link({ vs: (e.target as HTMLSelectElement).value || undefined, row: this.route.row, col: this.route.col, hdr: this.route.hdr })) },
             h("option", { value: "" }, t("t.vs.none")),
             [...this.compare].reverse().map((c) => h("option", { value: c, selected: c === this.vs() }, t("t.vs", { r: c }))))) : null,
-        h("button", { type: "button", class: "btn small panel-toggle", onclick: () => this.togglePanel(), "aria-pressed": String(!collapsed) }, collapsed ? t("t.panel.show") : t("t.panel.hide"), h("kbd", {}, "p")),
+        h("button", { type: "button", class: "btn small panel-btn", onclick: () => this.togglePanel(), "aria-pressed": String(!collapsed) }, collapsed ? t("t.panel.show") : t("t.panel.hide"), h("kbd", {}, "p")),
       ),
       h("div", { class: "legend", "aria-label": t("t.legend") },
         h("span", {}, h("span", { class: "num" }, "5"), t("t.l.count")),
@@ -282,7 +359,7 @@ export class TemplateView {
   togglePanel(): void {
     const c = !this.el.classList.contains("panel-collapsed");
     this.el.classList.toggle("panel-collapsed", c);
-    setPanelCollapsed(c);
+    if (!this.embedded) setPanelCollapsed(c);
     this.renderToolbar();
     this.renderPanel();
   }
@@ -410,13 +487,15 @@ export class TemplateView {
           : h("th", { rowspan: hc.rowspan, class: `col-label${hc.hdr.key ? " key" : ""}`, scope: "col", "data-col": hc.hdr.code, "data-hdr": "c" + hc.hdr.code },
               h("a", { href: hdrHref("c", hc.hdr.code), class: "hdr", title: t("t.hdr.col") }, hc.hdr.label),
               hc.hdr.key ? h("span", { class: "key-mark" }, t("t.key")) : null)))),
-      h("tr", {}, h("th", { class: "corner codehead" }, t("t.row")), h("th", { class: "corner" }), cols.map((c) => h("th", { class: "codehead" }, c.code))),
+      h("tr", {}, h("th", { class: "corner codehead" }, t("t.row")), h("th", { class: "corner" }), cols.map((c) => h("th", { class: "codehead", "data-colcode": c.code },
+        h("button", { type: "button", class: "band-btn", title: t("t.band.col", { c: c.code }), "aria-pressed": String(this.bands.has("c" + c.code)), onclick: () => this.toggleBand("c" + c.code) }, c.code)))),
     );
 
     const tbody = h("tbody", {}, rows.map((r) => {
       const gridRow: string[] = [];
       const tr = h("tr", { class: r.abstract ? "abstract" : r.id === -1 ? "open-row" : "", "data-row": r.code },
-        h("th", { class: "code", scope: "row" }, r.id === -1 ? "*" : r.code),
+        h("th", { class: "code", scope: "row" }, r.id === -1 || r.abstract ? (r.id === -1 ? "*" : r.code) :
+          h("button", { type: "button", class: "band-btn", title: t("t.band.row", { c: r.code }), "aria-pressed": String(this.bands.has("r" + r.code)), onclick: () => this.toggleBand("r" + r.code) }, r.code)),
         h("th", { class: "row-label", scope: "row", style: `padding-left:${0.5 + (indent.get(r.id) ?? 0) * 1.1}rem`, "data-hdr": r.id === -1 ? null : "r" + r.code },
           r.id === -1 ? h("em", {}, r.label) : h("a", { href: hdrHref("r", r.code), class: "hdr", title: t("t.hdr.row") }, r.label)),
         cols.map((c) => {
@@ -446,6 +525,7 @@ export class TemplateView {
     this.tableHost.replaceChildren(wrap);
     this.markSelection();
     this.markNotes();
+    this.markBands();
   }
 
   /** Arrow-key navigation: the grid has a single tab stop (roving tabindex). */
@@ -572,11 +652,11 @@ export class TemplateView {
     const s = this.selected;
     if (s) copy(`{${refCode({ table: this.t.code, row: s.row || "*", col: s.col, sheet: s.sheet || null })}}`, t("coord"));
   }
-  copyLink(): void { copy(location.href, t("link")); }
+  copyLink(): void { copy(location.href.split("#")[0] + href(this.link({ row: this.route.row, col: this.route.col, hdr: this.route.hdr })), t("link")); }
   clear(): boolean {
     if (this.route.rule) { this.go(this.link({ rule: undefined, row: this.route.row, col: this.route.col, hdr: this.route.hdr })); return true; }
     if (this.route.hdr || this.selected) { this.go(this.link({ row: undefined, col: undefined, hdr: undefined })); return true; }
-    return false;
+    return this.clearBands();
   }
   nextSheet(d: number): void {
     const tabs = this.t.axes.Z.filter((z) => !z.abstract && !z.key);

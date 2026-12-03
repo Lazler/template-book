@@ -18,6 +18,7 @@ Stand: FINREP und COREP für alle Releases von 3.4 bis 4.3, dazu alle 21 Rahmenw
 * Suche (Strg K) über Codes, Labels, EBA-Definitionen und Regeltexte sowie Fachsuche nach Zellen
 * Startseite nach EBA-Themen mit angehefteten und zuletzt geöffneten Bögen
 * Release-Vergleich zwischen beliebigen Releases, Regel-Explorer, Datenpunkt-Seiten
+* Arbeitsfläche: mehrere Bögen als verschiebbare Fenster nebeneinander; ganze Zeilen und Spalten markieren
 * Excel-Export je Bogen (annotiert) und eine Merkliste mit Notizen, nur lokal im Browser
 * Tastaturbedienung (?), Oberfläche auf Deutsch und Englisch, auch auf dem Handy nutzbar
 * Neue EBA-Releases erkennt ein wöchentlicher Workflow; die Parquet-Exporte hängen an den [GitHub Releases](https://github.com/Lazler/template-book/releases) ([Anleitung](docs/PARQUET.md))
