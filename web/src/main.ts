@@ -8,6 +8,7 @@ import { homePage } from "./pages/home";
 import { changesPage } from "./pages/changes";
 import { datapointPage } from "./pages/datapoint";
 import { explorerPage } from "./pages/explorer";
+import { addToDesk, deskActiveView, deskPage } from "./pages/desk";
 import { notesPage } from "./pages/notes";
 import { searchPage } from "./pages/search";
 import { modelPage } from "./pages/model";
@@ -38,7 +39,7 @@ function go(r: Route, replace = false): void {
 
 const statusName = (s: string) => (s === "released" ? t("status.released") : s === "validation" ? t("status.validation") : s);
 function releaseLabel(r: ReleaseInfo): string {
-  return `${t("release")} ${r.code}${r.from ? ` · ${t("release.from", { d: fmtDate(r.from) })}` : ""}${r.status !== "released" ? ` · ${statusName(r.status)}` : ""}`;
+  return `${t("release")} ${r.code}${r.from && r.from < "9000" ? ` · ${t("release.from", { d: fmtDate(r.from) })}` : ""}${r.status !== "released" ? ` · ${statusName(r.status)}` : ""}`;
 }
 
 /** Switch the UI language and re-render the current page in it. */
@@ -92,7 +93,7 @@ function topBar(ix: ReleaseIndex): HTMLElement {
     info && info.status !== "released" ? h("span", { class: "badge warning", title: t("status.validation.tip") }, statusName(info.status)) : null,
     h("button", { type: "button", class: "icon-btn menu-btn", "aria-label": t("nav.menu"), "aria-expanded": "false",
       onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; const open = b.closest(".top")!.classList.toggle("nav-open"); b.setAttribute("aria-expanded", String(open)); } }, "☰"),
-    h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4"), nav("rules", t("nav.rules"), "5"), nav("changes", t("nav.changes"), "6"), nav("notes", t("nav.notes"), "7")),
+    h("nav", { class: "mainnav", "aria-label": t("nav.main") }, nav("home", t("nav.templates"), "1"), nav("model", t("nav.model"), "2"), nav("dims", t("nav.dims"), "3"), nav("metrics", t("nav.metrics"), "4"), nav("rules", t("nav.rules"), "5"), nav("changes", t("nav.changes"), "6"), nav("notes", t("nav.notes"), "7"), nav("desk", t("nav.desk"), "8")),
     h("span", { class: "spacer" }),
     h("button", { type: "button", class: "btn search-btn", onclick: () => palette(), "aria-label": t("search.open") },
       h("span", {}, "⌕ ", h("span", { class: "label" }, t("search"))), h("kbd", {}, `${t("k.ctrl")} K`)),
@@ -118,6 +119,7 @@ function commands(): Command[] {
     { label: t("cmd.rules"), keys: "5", run: () => go({ release: rel, page: "rules" }) },
     { label: t("cmd.changes"), keys: "6", run: () => go({ release: rel, page: "changes" }) },
     { label: t("cmd.notes"), keys: "7", run: () => go({ release: rel, page: "notes" }) },
+    { label: t("cmd.desk"), keys: "8", run: () => go({ release: rel, page: "desk" }) },
     ...(["system", "light", "dark"] as Theme[]).map((th) => ({ label: t("cmd.theme", { t: themeName(th) }), run: () => setTheme(th) })),
     ...LANGS.map((l) => ({ label: t("cmd.lang", { l: LANG_NAME[l] }), keys: "⇧L", run: () => switchLang(l) })),
     { label: t("cmd.help"), keys: "?", run: openHelp },
@@ -176,6 +178,7 @@ async function onRoute(): Promise<void> {
       case "dp": main = await datapointPage(ix, route.id ?? ""); break;
       case "search": main = await searchPage(ix, route, go); break;
       case "notes": main = notesPage(ix); break;
+      case "desk": main = deskPage(ix, releases.find((r) => r.code === ix.release)?.compare ?? [], (r) => go(r)); break;
       case "metric": main = await metricPage(ix, route.id ?? "").catch(() => missing(t("missing.metric", { t: route.id ?? "", r: ix.release }), ix)); break;
       case "template":
         if (!ix.templates.some((x) => x.code === route.id)) { main = missing(t("missing.template", { t: tcode(route.id ?? ""), r: ix.release }), ix); break; }
@@ -217,31 +220,36 @@ document.addEventListener("keydown", (e) => {
       case "5": go({ release: rel, page: "rules" }); return true;
       case "6": go({ release: rel, page: "changes" }); return true;
       case "7": go({ release: rel, page: "notes" }); return true;
+      case "8": go({ release: rel, page: "desk" }); return true;
       case "D": toast(t("theme.toast", { t: themeName(cycleTheme()) })); return true;
       case "L": { const next = lang() === "de" ? "en" : "de"; switchLang(next); toast(t("lang.toast")); return true; }
       case ",": if (relIdx > 0) go({ ...route, release: releases[relIdx - 1].code }); return true;
       case ".": if (relIdx >= 0 && relIdx < releases.length - 1) go({ ...route, release: releases[relIdx + 1].code }); return true;
     }
-    if (!view) return false;
+    const v = view ?? (route.page === "desk" ? deskActiveView() : null);
+    if (!v) return false;
     switch (e.key) {
-      case "Escape": return view.clear();
-      case "g": view.focusGrid(); return true;
-      case "p": view.togglePanel(); return true;
-      case "v": view.toggleCompare(); return true;
-      case "s": view.togglePinned(); return true;
-      case "f": view.focusGoto(); return true;
-      case "x": view.toggleCompact(); return true;
-      case "e": view.toggleHideEmpty(); return true;
-      case "d": view.setTab(view.selected || route.hdr ? "dp" : "info"); return true;
-      case "r": view.setTab("rules"); return true;
-      case "j": return view.ruleKey("next");
-      case "k": return view.ruleKey("prev");
-      case "o": return view.ruleKey("toggle");
-      case "m": return view.ruleKey("pin");
-      case "c": view.copyCell(); return true;
-      case "l": view.copyLink(); return true;
-      case "[": view.nextSheet(-1); return true;
-      case "]": view.nextSheet(1); return true;
+      case "Escape": return v.clear();
+      case "g": v.focusGrid(); return true;
+      case "p": v.togglePanel(); return true;
+      case "v": v.toggleCompare(); return true;
+      case "s": v.togglePinned(); return true;
+      case "w": if (view) { addToDesk(view.t.code, { row: view.state.row, col: view.state.col, sheet: view.state.sheet }); go({ release: rel, page: "desk" }); return true; } return false;
+      case "f": v.focusGoto(); return true;
+      case "x": v.toggleCompact(); return true;
+      case "e": v.toggleHideEmpty(); return true;
+      case "R": return v.bandOfSelection("r");
+      case "C": return v.bandOfSelection("c");
+      case "d": v.setTab(v.selected || v.state.hdr ? "dp" : "info"); return true;
+      case "r": v.setTab("rules"); return true;
+      case "j": return v.ruleKey("next");
+      case "k": return v.ruleKey("prev");
+      case "o": return v.ruleKey("toggle");
+      case "m": return v.ruleKey("pin");
+      case "c": v.copyCell(); return true;
+      case "l": v.copyLink(); return true;
+      case "[": v.nextSheet(-1); return true;
+      case "]": v.nextSheet(1); return true;
     }
     return false;
   })();

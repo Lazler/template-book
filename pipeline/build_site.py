@@ -577,7 +577,8 @@ def main() -> int:
     for p in args.out_dir.iterdir():
         if (p / "index.json").exists():
             ix = json.loads((p / "index.json").read_text())
-            froms = sorted(m["from"] for m in ix.get("modules", []) if m.get("from"))
+            # "9999-12-31" marks modules without a known start; ignore such placeholders
+            froms = sorted(m["from"] for m in ix.get("modules", []) if m.get("from") and m["from"] < "9000")
             infos.append({"code": ix["release"], "date": ix["date"], "status": ix["status"], "from": froms[-1] if froms else None})
     infos.sort(key=lambda r: [int(x) if x.isdigit() else x for x in r["code"].split(".")])
     codes = [r["code"] for r in infos]

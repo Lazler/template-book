@@ -35,7 +35,7 @@ export const loadTemplateChanges = (rel: string, from: string, code: string) => 
 //   #/<rel>/<TEMPLATE>[/r<row>/c<col>][/s<sheet>][/h<axis><code>]
 //   (open rows: r*)
 
-export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template" | "rules" | "changes" | "dp" | "search" | "notes";
+export type Page = "home" | "model" | "dims" | "dim" | "metrics" | "metric" | "template" | "rules" | "changes" | "dp" | "search" | "notes" | "desk";
 
 export interface Route {
   release?: string;
@@ -62,7 +62,7 @@ export const loadReleases = () => getJSON<{ current: string; releases: ReleaseIn
 
 // path words are language-neutral; the older German ones are still understood
 const KEYWORDS: Record<string, Page> = {
-  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric", rules: "rules", changes: "changes", dp: "dp", search: "search", notes: "notes",
+  model: "model", dimensions: "dims", dim: "dim", metrics: "metrics", metric: "metric", rules: "rules", changes: "changes", dp: "dp", search: "search", notes: "notes", desk: "desk",
   modell: "model", dimensionen: "dims", metriken: "metrics", metrik: "metric",
 };
 
@@ -110,6 +110,7 @@ export function href(r: Route, l: Lang = lang()): string {
     case "dp": parts.push("dp", r.id ?? ""); break;
     case "search": parts.push("search", r.id ?? ""); break;
     case "notes": parts.push("notes"); break;
+    case "desk": parts.push("desk"); break;
     case "template":
       parts.push(r.id ?? "");
       if (r.row !== undefined && r.col !== undefined) parts.push("r" + (r.row === "" ? "*" : r.row), "c" + r.col);
