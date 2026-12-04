@@ -1,6 +1,6 @@
 # DPM-2.0-Datenbank als Parquet
 
-Die EBA veröffentlicht das DPM-2.0-Datenwörterbuch als Microsoft-Access-Datei (mehrere hundert MB). template-book
+Die EBA veröffentlicht das DPM-2.0-Datenwörterbuch als Microsoft-Access-Datei (mehrere hundert MB). Template Book
 exportiert jede Tabelle mit `pipeline/export_mdb.py` nach Parquet (mdbtools → DuckDB → Parquet, zstd). Die
 Dateien lassen sich direkt mit DuckDB, pandas, Polars oder Spark lesen – ohne Access und ohne Windows.
 

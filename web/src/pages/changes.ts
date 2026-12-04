@@ -35,7 +35,7 @@ export async function changesPage(index: ReleaseIndex, route: Route, info: Relea
       if (tt && (tt.templates_added ?? 0) + (tt.templates_removed ?? 0) + (tt.templates_changed ?? 0) > 0) { from = o; break; }
     }
   }
-  document.title = `${t("nav.changes")} · template-book`;
+  document.title = `${t("nav.changes")} · Template Book`;
   if (!from) return h("main", { class: "page" }, h("h1", {}, t("nav.changes")), h("p", { class: "notice info" }, t("ch.none", { r: rel })));
   const ch = await loadChanges(rel, from);
   const list = h("div");

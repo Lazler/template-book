@@ -1,4 +1,4 @@
-# template-book
+# Template Book
 
 [![CI](https://github.com/Lazler/template-book/actions/workflows/ci.yml/badge.svg)](https://github.com/Lazler/template-book/actions/workflows/ci.yml)
 [![Deploy](https://github.com/Lazler/template-book/actions/workflows/pages.yml/badge.svg)](https://github.com/Lazler/template-book/actions/workflows/pages.yml)

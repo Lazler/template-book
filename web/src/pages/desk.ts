@@ -43,7 +43,7 @@ export const deskActiveView = (): TemplateView | null => (active && active.el.is
 
 export function deskPage(index: ReleaseIndex, compare: string[], navigate: (r: Route) => void): HTMLElement {
   const rel = index.release;
-  document.title = `${t("desk.title")} · template-book`;
+  document.title = `${t("desk.title")} · Template Book`;
   const layout = load();
   const area = h("div", { class: "desk-area" });
   const views = new Map<number, TemplateView>();

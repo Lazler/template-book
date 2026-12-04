@@ -1,4 +1,4 @@
-# Architektur: template-book
+# Architektur: Template Book
 
 Ziel: die öffentliche DPM-2.0-Datenbank der EBA als statische Website nutzbar machen.
 Jeder Meldebogen wird als Tabelle im Stil der EBA-Templates angezeigt; ein Klick auf eine

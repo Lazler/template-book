@@ -239,7 +239,7 @@ export class TemplateView {
   update(route: Route): void {
     const prevCell = this.selected ? key3(this.selected.row, this.selected.col, this.selected.sheet) : null;
     this.route = route;
-    if (!this.embedded) document.title = `${tcode(this.t.code)} · template-book`;
+    if (!this.embedded) document.title = `${tcode(this.t.code)} · Template Book`;
     if (!this.t.flags.IsAbstract && this.sheet() !== this.sheetShown) this.renderTable();
     this.tabsHost.replaceChildren(this.tabs() ?? "");
     const cellKey = this.selected ? key3(this.selected.row, this.selected.col, this.selected.sheet) : null;

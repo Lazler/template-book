@@ -138,7 +138,7 @@ function hierarchyTree(hr: Hierarchy, used: Map<string, number>): HTMLElement {
 export async function dimPage(index: ReleaseIndex, code: string): Promise<HTMLElement> {
   const rel = index.release;
   const [d, desc] = await Promise.all([getJSON<DimDetail>(`${rel}/dictionary/dim/${code}.json`), loadDescriptions(rel)]);
-  document.title = `${d.label ?? code} · template-book`;
+  document.title = `${d.label ?? code} · Template Book`;
   const labelOf = new Map(d.members.map((m) => [m.code, m.label]));
   const memberBody = h("tbody");
   let q = "";
@@ -198,7 +198,7 @@ function hierSection(rel: string, d: DimDetail): HTMLElement | null {
 export async function metricPage(index: ReleaseIndex, code: string): Promise<HTMLElement> {
   const rel = index.release;
   const m = await getJSON<MetricDetail>(`${rel}/dictionary/metric/${code}.json`);
-  document.title = `${m.label ?? code} · template-book`;
+  document.title = `${m.label ?? code} · Template Book`;
   return h("main", { class: "page" },
     h("nav", { class: "crumbs" }, h("a", { href: href({ release: rel, page: "metrics" }) }, t("nav.metrics")), "›", m.code),
     h("h1", {}, m.label ?? m.code, " ", h("code", {}, m.code)),

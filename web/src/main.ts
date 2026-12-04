@@ -86,7 +86,7 @@ function topBar(ix: ReleaseIndex): HTMLElement {
   };
   const info = releases.find((r) => r.code === ix.release);
   return h("header", { class: "top" },
-    h("a", { class: "brand", href: href({ release: ix.release, page: "home" }) }, h("span", { class: "logo", "aria-hidden": "true" }, "tb"), "template-book"),
+    h("a", { class: "brand", href: href({ release: ix.release, page: "home" }) }, h("span", { class: "logo", "aria-hidden": "true" }, "tb"), "Template Book"),
     h("select", { class: "release-sel", "aria-label": t("release"), title: t("release.switch"),
       onchange: (e: Event) => go({ ...route, release: (e.target as HTMLSelectElement).value }) },
       releases.map((r) => h("option", { value: r.code, selected: r.code === ix.release }, releaseLabel(r)))),
@@ -170,9 +170,9 @@ async function onRoute(): Promise<void> {
     view = null;
     switch (route.page) {
       case "model": main = await modelPage(ix); break;
-      case "dims": main = await dimsPage(ix); document.title = `${t("nav.dims")} · template-book`; break;
+      case "dims": main = await dimsPage(ix); document.title = `${t("nav.dims")} · Template Book`; break;
       case "dim": main = await dimPage(ix, route.id ?? "").catch(() => missing(t("missing.dim", { t: route.id ?? "", r: ix.release }), ix)); break;
-      case "metrics": main = await metricsPage(ix); document.title = `${t("nav.metrics")} · template-book`; break;
+      case "metrics": main = await metricsPage(ix); document.title = `${t("nav.metrics")} · Template Book`; break;
       case "rules": main = await explorerPage(ix, route, (r) => go(r)); break;
       case "changes": main = await changesPage(ix, route, releases.find((r) => r.code === ix.release), (r) => go(r)); break;
       case "dp": main = await datapointPage(ix, route.id ?? ""); break;
@@ -185,7 +185,7 @@ async function onRoute(): Promise<void> {
         view = await TemplateView.create(route, ix, go, releases.find((r) => r.code === ix.release)?.compare ?? []);
         main = view.el;
         break;
-      default: main = homePage(ix, route); document.title = "template-book";
+      default: main = homePage(ix, route); document.title = "Template Book";
     }
     clearTimeout(loader);
     if (seq !== routeSeq) return;
