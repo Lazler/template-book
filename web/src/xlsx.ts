@@ -86,7 +86,7 @@ function crc32(b: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function zip(files: [string, string][]): Uint8Array {
+export function zip(files: [string, string][]): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const central: Uint8Array[] = [];
@@ -117,7 +117,7 @@ export function zip(files: [string, string][]): Uint8Array {
   return out;
 }
 
-export function xlsxBytes(sheets: XSheet[]): Uint8Array { return zip(workbookParts(sheets)); }
+export function xlsxBytes(sheets: XSheet[]): Uint8Array<ArrayBuffer> { return zip(workbookParts(sheets)); }
 
 export function downloadXlsx(filename: string, sheets: XSheet[]): void {
   const blob = new Blob([xlsxBytes(sheets)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
