@@ -28,7 +28,7 @@ jobs:
 
       # same cache as the site build: usually nothing has to be downloaded again
       - name: Cache DPM exports
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/parquet
           key: dpm-parquet-${{ hashFiles('config/dpm.json', 'pipeline/export_mdb.py') }}
