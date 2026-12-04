@@ -1,5 +1,11 @@
 # template-book
 
+[![CI](https://github.com/Lazler/template-book/actions/workflows/ci.yml/badge.svg)](https://github.com/Lazler/template-book/actions/workflows/ci.yml)
+[![Deploy](https://github.com/Lazler/template-book/actions/workflows/pages.yml/badge.svg)](https://github.com/Lazler/template-book/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**Live: <https://lazler.github.io/template-book/>** · [English version](README.en.md)
+
 All EBA reporting templates as one usable book. Source is the EBA DPM 2.0 database.
 Browse all EBA reporting frameworks (FINREP, COREP, AE, Pillar 3, DORA, …), see every cell's data point (metric, dimensions, where each
 coordinate comes from) and its validation rules in plain language – in English or German.
@@ -60,3 +66,13 @@ Tests: `python -m unittest discover -s tests`
 Neue Datenbanken meldet der Workflow „Check for new EBA releases“ als Pull Request. Von Hand: in `config/dpm.json`
 die Download-URL ersetzen, `frameworks` bzw. `all_frameworks_latest` anpassen. Der Workflow baut bei jedem Push auf
 `main` neu.
+
+## Mitmachen
+
+Issues und Pull Requests sind willkommen: [CONTRIBUTING.md](CONTRIBUTING.md) · [Verhaltenskodex](CODE_OF_CONDUCT.md) · [Sicherheit](SECURITY.md)
+
+## Daten, Lizenz und Haftung
+
+Der **Code** steht unter der [MIT-Lizenz](LICENSE). Die **Daten und Texte** der EBA (DPM 2.0, Bezeichnungen, Definitionen,
+Regeln) sind davon nicht erfasst; es gelten die Bedingungen der EBA. Dies ist **kein offizielles EBA-Produkt**, die Inhalte
+(auch die Klartext-Regeln) sind maschinell erzeugt, ohne Gewähr und keine Melde- oder Rechtsberatung. Details: [NOTICE.md](NOTICE.md).
