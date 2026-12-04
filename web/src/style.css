@@ -118,6 +118,15 @@ input[type="search"], input[type="text"], select {
   font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--border);
   border-radius: var(--radius); padding: 0.4rem 0.6rem; max-width: 100%;
 }
+/* selects: own chevron instead of the native widget, popup list in the page palette */
+select {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 1.8rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 0.95rem) 55%, calc(100% - 0.65rem) 55%; background-size: 0.3rem 0.3rem; background-repeat: no-repeat;
+}
+select:hover { border-color: var(--border-strong); }
+select option, select optgroup { background: var(--surface); color: var(--text); }
+select option:checked { background: var(--focus-soft); color: var(--text); }
 input:focus-visible, select:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--focus-soft); }
 
 /* badges and pills */
