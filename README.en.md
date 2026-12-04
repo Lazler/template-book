@@ -1,4 +1,4 @@
-# template-book
+# Template Book
 
 [![CI](https://github.com/Lazler/template-book/actions/workflows/ci.yml/badge.svg)](https://github.com/Lazler/template-book/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

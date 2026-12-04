@@ -22,7 +22,7 @@ function mark(text: string, terms: string[]): (Node | string)[] {
 export async function searchPage(index: ReleaseIndex, route: Route, go: (r: Route, replace?: boolean) => void): Promise<HTMLElement> {
   const rel = index.release;
   const q = route.id ?? "";
-  document.title = `${t("sr.title", { q })} · template-book`;
+  document.title = `${t("sr.title", { q })} · Template Book`;
   const cells = await loadCellIndex(rel);
   const terms = q.toLowerCase().split(/\s+/).filter((x) => x.length > 1);
   const hits = searchCells(cells, q);

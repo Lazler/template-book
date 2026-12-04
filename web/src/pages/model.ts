@@ -79,7 +79,7 @@ export async function modelPage(index: ReleaseIndex): Promise<HTMLElement> {
   const code = (s: string) => h("code", {}, s);
   const em = (s: string) => h("em", {}, s);
   const de = lang() === "de";
-  document.title = `${de ? "Datenmodell" : "Data model"} · template-book`;
+  document.title = `${de ? "Datenmodell" : "Data model"} · Template Book`;
 
   const tables: [string, string][] = de ? [
     ["Rahmenwerk, Modul", "Framework, Module, ModuleVersion, ModuleVersionComposition"],

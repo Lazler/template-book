@@ -9,7 +9,7 @@ type K = Parameters<typeof t>[0];
 export async function datapointPage(index: ReleaseIndex, id: string): Promise<HTMLElement> {
   const rel = index.release;
   const v = Number(id);
-  document.title = `${t("dpp.title", { v: id })} · template-book`;
+  document.title = `${t("dpp.title", { v: id })} · Template Book`;
   const [shard, desc, rules, releases] = await Promise.all([
     loadDpShard(rel, v), loadDescriptions(rel), loadRuleIndex(rel).catch(() => []), loadReleases()]);
   const dp = shard.dps[id];

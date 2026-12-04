@@ -13,7 +13,7 @@ const state = { q: "", kind: "", sev: "all" as "all" | "error" | "warning", inac
 export async function explorerPage(index: ReleaseIndex, route: Route, go: (r: Route) => void): Promise<HTMLElement> {
   const rel = index.release;
   const all = await loadRuleIndex(rel);
-  document.title = `${t("rx.title")} · template-book`;
+  document.title = `${t("rx.title")} · Template Book`;
   const tpl = route.tpl && index.templates.some((x) => x.code === route.tpl) ? route.tpl : "";
   if (!tpl) state.partner = "";
   if (route.id) state.q = route.id;  // #/<lang>/<rel>/rules/<rule code or text>

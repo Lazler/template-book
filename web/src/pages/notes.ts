@@ -11,7 +11,7 @@ const KINDS: NoteKind[] = ["cell", "dp", "rule", "template"];
 /** "Meine Merkliste": every bookmarked cell, data point and rule of this browser, with notes. */
 export function notesPage(index: ReleaseIndex): HTMLElement {
   const rel = index.release;
-  document.title = `${t("nt.title")} · template-book`;
+  document.title = `${t("nt.title")} · Template Book`;
   const list = h("div");
   let query = "";
 
