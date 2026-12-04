@@ -180,15 +180,50 @@ export function deskPage(index: ReleaseIndex, compare: string[], navigate: (r: R
     save(layout);
   };
 
-  const input = h("input", { type: "search", class: "desk-open", list: "desk-templates", placeholder: t("desk.open.ph"), "aria-label": t("desk.open") }) as HTMLInputElement;
+  // Own combobox instead of <input list>/<datalist>: the native popup cannot be styled and clashes with the page.
+  const input = h("input", { type: "text", class: "desk-open", role: "combobox", autocomplete: "off", spellcheck: "false", "aria-expanded": "false",
+    "aria-autocomplete": "list", "aria-controls": "desk-templates", placeholder: t("desk.open.ph"), "aria-label": t("desk.open") }) as HTMLInputElement;
+  const list = h("div", { class: "combo-list", id: "desk-templates", role: "listbox", hidden: true });
+  type Tpl = (typeof index.templates)[number];
+  const MAX = 60;
+  let shown: Tpl[] = [], hi = -1;
+  const label = (x: Tpl) => `${tcode(x.code)} ${x.name}`;
+  const setActive = (i: number) => {
+    hi = i;
+    [...list.children].forEach((c, k) => { c.classList.toggle("active", k === i); c.setAttribute("aria-selected", String(k === i)); });
+    (list.children[i] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
+  };
+  const closeList = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); hi = -1; };
+  const choose = (x: Tpl) => { input.value = ""; closeList(); void open(x.code); };
+  const refresh = () => {
+    const q = input.value.trim().toLowerCase().replace(/_/g, " ");
+    const all = q ? index.templates.filter((x) => label(x).toLowerCase().includes(q) || x.code.toLowerCase().includes(q)) : index.templates;
+    shown = all.slice(0, MAX);
+    list.replaceChildren(...shown.map((x, i) => h("div", { class: "combo-opt", role: "option", "aria-selected": "false",
+      onmousedown: (e: Event) => { e.preventDefault(); choose(x); }, onmousemove: () => { if (hi !== i) setActive(i); } },
+      h("span", { class: "code" }, tcode(x.code)), h("span", { class: "name" }, x.name))));
+    if (all.length > MAX) list.append(h("div", { class: "combo-more" }, `+${all.length - MAX}`));
+    if (!shown.length) list.append(h("div", { class: "combo-more" }, t("desk.notfound", { q: input.value })));
+    list.hidden = false; input.setAttribute("aria-expanded", "true"); hi = -1;
+  };
+  input.addEventListener("focus", refresh);
+  input.addEventListener("click", () => { if (list.hidden) refresh(); });
+  input.addEventListener("input", refresh);
+  input.addEventListener("blur", closeList);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (list.hidden) refresh();
+      if (shown.length) setActive((hi + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+    } else if (e.key === "Escape" && !list.hidden) { e.stopPropagation(); closeList(); }
+    else if (e.key === "Enter" && hi >= 0 && shown[hi]) { e.preventDefault(); choose(shown[hi]!); }
+  });
   const submit = (e: Event) => {
     e.preventDefault();
     const q = input.value.trim().toLowerCase().replace(/_/g, " ");
     const hit = index.templates.find((x) => tcode(x.code).toLowerCase() === q || x.code.toLowerCase() === q)
-      ?? index.templates.find((x) => `${tcode(x.code)} ${x.name}`.toLowerCase().includes(q));
+      ?? index.templates.find((x) => label(x).toLowerCase().includes(q));
     if (!hit) { toast(t("desk.notfound", { q: input.value })); return; }
-    input.value = "";
-    void open(hit.code);
+    choose(hit);
   };
 
   if (!layout.wins.length) area.append(empty);
@@ -199,8 +234,7 @@ export function deskPage(index: ReleaseIndex, compare: string[], navigate: (r: R
     h("div", { class: "desk-toolbar" },
       h("h1", {}, t("desk.title")),
       h("form", { class: "desk-form", onsubmit: submit },
-        input,
-        h("datalist", { id: "desk-templates" }, index.templates.map((x) => h("option", { value: `${tcode(x.code)} ${x.name}` }))),
+        h("div", { class: "combo" }, input, list),
         h("button", { type: "submit", class: "btn small primary" }, t("desk.open.btn"))),
       h("span", { style: "flex:1" }),
       h("button", { type: "button", class: "btn small", onclick: tile, title: t("desk.tile.tip") }, "▦ ", t("desk.tile")),

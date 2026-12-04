@@ -575,6 +575,15 @@ main.desk { padding: 0.6rem 1rem 1rem; }
 .desk-toolbar h1 { font-size: 1.15rem; margin: 0; }
 .desk-form { display: flex; gap: 0.4rem; }
 .desk-open { width: 22rem; max-width: 60vw; }
+.combo { position: relative; display: inline-block; }
+.combo-list { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: min(40rem, 90vw); max-height: 20rem; overflow-y: auto;
+  background: var(--surface); border: 1.5px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px var(--overlay); padding: 0.25rem; }
+.combo-list[hidden] { display: none; }
+.combo-opt { display: flex; gap: 0.6rem; align-items: baseline; padding: 0.35rem 0.5rem; border-radius: 4px; cursor: pointer; color: var(--text); }
+.combo-opt .code { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.combo-opt .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo-opt.active { background: var(--focus-soft); box-shadow: inset 3px 0 0 var(--focus); }
+.combo-more { padding: 0.35rem 0.5rem; color: var(--muted); font-size: 12px; }
 .desk-area { position: relative; height: calc(100vh - 120px); min-height: 420px; border: 1.5px dashed var(--border); border-radius: 10px;
   background: repeating-linear-gradient(0deg, transparent 0 23px, color-mix(in srgb, var(--border) 35%, transparent) 23px 24px), var(--bg); overflow: hidden; }
 .desk-empty { max-width: 38rem; margin: 4rem auto; color: var(--muted); text-align: center; }
@@ -607,7 +616,7 @@ main.desk { padding: 0.6rem 1rem 1rem; }
 .workspace.embedded .goto-input { width: 8rem; }
 .workspace.embedded .notices .notice { margin-bottom: 0.4rem; font-size: 12.5px; }
 @media (max-width: 900px) {
-  .desk-form { flex: 1 1 100%; } .desk-open { width: auto; flex: 1; max-width: none; min-width: 0; }
+  .desk-form { flex: 1 1 100%; } .combo { flex: 1; min-width: 0; } .desk-open { width: 100%; max-width: none; min-width: 0; }
   .desk-area { height: auto; overflow: visible; border: 0; background: none; display: grid; gap: 0.75rem; }
   .win { position: relative; height: 70vh; }
   .win-bar { cursor: default; }
